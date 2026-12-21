@@ -64,7 +64,7 @@ fun LcdDisplay(ui: PlayerUi, positionMs: Long, message: String?, settings: Setti
         ScreenText(
             message ?: ui.headline,
             Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_500, repeatDelayMillis = 1_500, spacing = MarqueeSpacing(48.dp), velocity = 45.dp),
-            color = if (message != null) Retro.ledOn else Retro.lcdGlow, size = 25.sp,
+            color = if (message != null) Retro.ledOn else Retro.lcdGlow, size = 25.sp, fixed = true,
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             val remaining = showRemaining && ui.durationMs > 0

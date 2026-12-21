@@ -72,7 +72,7 @@ class AiffExtractorTest {
         assertEquals(44_100, format.sampleRate)
         assertEquals(2, format.channelCount)
         assertEquals(frames * 4, pcm(output).size)
-        assertEquals(1_500_000L, output.seekMap!!.durationUs)
+        assertEquals(1_500_000L, output.seekMap.durationUs)
         val tags = format.metadata!!
         val title = (0 until tags.length()).map(tags::get).filterIsInstance<TextInformationFrame>().single { it.id == "TIT2" }
         assertEquals("Testton", title.values.single())

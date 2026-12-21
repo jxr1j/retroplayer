@@ -66,7 +66,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val ui: StateFlow<PlayerUi> = mutableUi.asStateFlow()
 
     /** Getrennt vom Rest, weil sie sich ständig ändert. */
-    private val mutablePosition = MutableStateFlow(0L)
+    internal val mutablePosition = MutableStateFlow(0L)
     val position: StateFlow<Long> = mutablePosition.asStateFlow()
 
     private val mutableMessage = MutableStateFlow<String?>(null)
@@ -258,8 +258,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             isPlaying = player.isPlaying,
             durationMs = duration,
             bitrate = bitrateOf(format, item?.let(QueueEntry::of)?.size ?: 0, duration),
-            sampleRate = format?.sampleRate?.takeIf { it != Format.NO_VALUE } ?: 0,
-            channels = format?.channelCount?.takeIf { it != Format.NO_VALUE } ?: 0,
+            sampleRate = format?.sampleRate?.coerceAtLeast(0) ?: 0,
+            channels = format?.channelCount?.coerceAtLeast(0) ?: 0,
             // Gleiche Liste, gleiches Objekt: So merkt die Oberfläche, dass sich nichts geändert hat.
             queue = if (queue == old.queue) old.queue else queue,
             index = if (item == null) -1 else player.currentMediaItemIndex,
@@ -290,8 +290,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         /** Viele Formate nennen keine Bitrate. Dann ergibt sie sich aus Dateigrösse und Dauer. */
         internal fun bitrateOf(format: Format?, size: Long, durationMs: Long): Int = when {
             format == null -> 0
-            format.averageBitrate != Format.NO_VALUE -> format.averageBitrate
-            format.bitrate != Format.NO_VALUE -> format.bitrate
+            format.averageBitrate > 0 -> format.averageBitrate
+            format.bitrate > 0 -> format.bitrate
             size > 0 && durationMs > 0 -> (size * 8_000 / durationMs).toInt()
             else -> 0
         }

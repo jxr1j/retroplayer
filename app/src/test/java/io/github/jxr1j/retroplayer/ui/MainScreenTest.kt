@@ -17,7 +17,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.audio.AudioProcessor
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +32,9 @@ import io.github.jxr1j.retroplayer.playback.EqPreset
 import io.github.jxr1j.retroplayer.playback.Loop
 import io.github.jxr1j.retroplayer.playback.QueueEntry
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.random.Random
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -91,10 +96,50 @@ class MainScreenTest {
         )
     }
 
-    private fun picture(name: String) {
-        compose.waitForIdle()
+    /** Rauschen mit weniger Höhen, wie Musik, damit das Spektrum etwas zu zeigen hat. */
+    private fun feedSpectrum() {
+        val format = AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT)
+        app.spectrum.configure(format)
+        app.spectrum.flush(AudioProcessor.StreamMetadata.DEFAULT)
+        val random = Random(4)
+        var smooth = 0.0
+        val sound = ByteBuffer.allocateDirect(44_100 * 4).order(ByteOrder.nativeOrder())
+        repeat(44_100) {
+            smooth = smooth * 0.9 + random.nextDouble(-1.0, 1.0) * 0.35
+            repeat(2) { sound.putShort((smooth * 14_000).toInt().toShort()) }
+        }
+        sound.flip()
+        app.spectrum.queueInput(sound)
+        app.spectrum.latency = 22_050 // Eine halbe Sekunde liegt noch im Puffer, wie auf einem Handy.
+    }
+
+    @Test fun `das Spektrum zeigt den Ton und die Zeit läuft`() {
+        feedSpectrum()
+        compose.mainClock.autoAdvance = false
+        playing(index = 0, isPlaying = true)
+        scenario.onActivity { activity ->
+            val player: PlayerViewModel by activity.viewModels()
+            player.mutablePosition.value = 83_000
+        }
+        app.settings.update { it.copy(advanced = true, equalizer = EqPreset.ROCK.gains, speed = 125) }
+        compose.mainClock.advanceTimeBy(700)
+        compose.onNodeWithContentDescription("Gespielt 1:23").assertExists()
+        compose.onNodeWithContentDescription("EQ, aktiv").performClick()
+        compose.mainClock.advanceTimeBy(300)
+        tab("Liste")
+        compose.mainClock.advanceTimeBy(300)
+        val image = picture("12-spektrum")
+        // In der rechten Hälfte des Displays müssen Balken leuchten, viel heller als die ruhende Anzeige.
+        val bright = (560 until 1000 step 4).sumOf { x -> (240 until 370 step 4).count { y -> android.graphics.Color.green(image.getPixel(x, y)) > 150 } }
+        assertTrue("Leuchtende Punkte: $bright", bright > 200)
+    }
+
+    private fun picture(name: String): android.graphics.Bitmap {
+        if (compose.mainClock.autoAdvance) compose.waitForIdle()
         val target = File("build/bilder").apply { mkdirs() }.resolve("$name.png")
-        target.outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        target.outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        return image
     }
 
     private fun tap(description: String) = compose.onNodeWithContentDescription(description).performClick()

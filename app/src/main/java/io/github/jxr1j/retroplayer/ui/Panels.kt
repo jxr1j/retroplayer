@@ -77,7 +77,7 @@ fun TempoPanel(speed: Int, onSpeed: (Int) -> Unit, onStep: (Int) -> Unit, modifi
                     )
                     .semantics { contentDescription = "Tempo ${Settings.formatSpeed(speed)} fach" },
                 Alignment.Center,
-            ) { ScreenText(Settings.formatSpeed(speed) + "×", color = Retro.lcdGlow, size = 26.sp) }
+            ) { ScreenText(Settings.formatSpeed(speed) + "×", color = Retro.lcdGlow, size = 26.sp, fixed = true) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("TEMPO", Modifier.width(52.dp), Retro.labelDim)
@@ -142,7 +142,7 @@ private fun SoundControls(settings: Settings, onChange: ((Settings) -> Settings)
         )
         StepButton("+", "Einen Halbton höher", { onChange { it.withSemitones(it.semitones + 1) } }, Modifier.width(46.dp).height(42.dp))
         Box(Modifier.width(78.dp).height(42.dp).bevel(raised = false, face = Retro.lcd), Alignment.Center) {
-            ScreenText((if (settings.semitones > 0) "+" else "") + settings.semitones.toString().replace('-', '−') + " HT", color = Retro.lcdGlow, size = 24.sp)
+            ScreenText((if (settings.semitones > 0) "+" else "") + settings.semitones.toString().replace('-', '−') + " HT", color = Retro.lcdGlow, size = 24.sp, fixed = true)
         }
     }
 }
@@ -185,7 +185,7 @@ private fun PointButton(name: String, positionMs: Long?, description: String, en
                 Led(positionMs != null)
                 Label(name, size = 14.sp)
             }
-            ScreenText(positionMs?.let(::formatTimeExact) ?: "–:––", color = if (positionMs != null) Retro.ledOn else Retro.labelDim, size = 20.sp)
+            ScreenText(positionMs?.let(::formatTimeExact) ?: "–:––", color = if (positionMs != null) Retro.ledOn else Retro.labelDim, size = 20.sp, fixed = true)
         }
     }
 

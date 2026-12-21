@@ -98,17 +98,20 @@ fun Label(
     text: String, modifier: Modifier = Modifier, color: Color = Retro.label, size: TextUnit = 10.sp,
     align: TextAlign = TextAlign.Start,
 ) = BasicText(
-    text, modifier, TextStyle(color = color, fontFamily = Retro.small, fontSize = with(LocalDensity.current) { size.value.dp.toSp() }, textAlign = align),
+    text, modifier, TextStyle(color = color, fontFamily = Retro.small, fontSize = size.unscaled(), textAlign = align),
     maxLines = 1, overflow = TextOverflow.Clip, softWrap = false,
 )
 
-/** Text auf Anzeige und Listen. */
+@Composable
+private fun TextUnit.unscaled(): TextUnit = with(LocalDensity.current) { value.dp.toSp() }
+
+/** Text auf Anzeige und Listen. [fixed] ist für Zahlen in engen Fenstern, die bei grosser Android-Schrift sonst abgeschnitten wären. */
 @Composable
 fun ScreenText(
     text: String, modifier: Modifier = Modifier, color: Color = Retro.listText, size: TextUnit = 20.sp,
-    maxLines: Int = 1, align: TextAlign = TextAlign.Start,
+    maxLines: Int = 1, align: TextAlign = TextAlign.Start, fixed: Boolean = false,
 ) = BasicText(
-    text, modifier, TextStyle(color = color, fontFamily = Retro.screen, fontSize = size, textAlign = align),
+    text, modifier, TextStyle(color = color, fontFamily = Retro.screen, fontSize = if (fixed) size.unscaled() else size, textAlign = align),
     maxLines = maxLines, overflow = TextOverflow.Ellipsis,
 )
 

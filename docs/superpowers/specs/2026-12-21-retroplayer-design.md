@@ -13,7 +13,7 @@ Leitlinie des Auftraggebers: **simpel und robust**.
 - Spektrum über einen Media3-`AudioProcessor`, nicht über die Visualizer-API
 - Schalter ADV: aus = Funktionen ausgeblendet und klanglich inaktiv, Einstellungen bleiben gespeichert
 - Signierte Release-APK bei jedem Push auf `main` als GitHub Release
-- Fünf Etappen mit Halt nach jeder Etappe zum Testen auf dem Handy
+- Fünf Etappen. Der Halt nach jeder Etappe entfiel später auf Wunsch, gebaut wurde in einem Zug
 
 ## Ansätze für die Formate
 | Ansatz | Abwägung |
@@ -36,7 +36,9 @@ Folgen der Wahl:
 - Kein Code-Shrinking (R8): Die getestete App ist genau die ausgelieferte
 - Kassetten-Modus: Tonhöhe = Geschwindigkeit × 2^(Halbtöne/12)
 - Equalizer als eigener `AudioProcessor`, bei ADV aus wirklich neutral
-- Vor Etappe 5 wird zuerst ein Design-Entwurf gezeigt
+- «Öffnen mit» ersetzt die Warteschlange durch die gewählte Datei
+- Zurück beendet die App nicht, sondern legt sie in den Hintergrund: Der Zugriff auf eine Datei aus «Öffnen mit» gilt nur, solange die App offen ist
+- Zufall beginnt beim angetippten Titel und spielt danach alle anderen; «Als nächstes» kommt auch dann als Nächstes
 
 ## Grenzen
 - Android lässt «Download» und die oberste Speicherebene in der Ordnerauswahl nicht zu; Unterordner gehen.
