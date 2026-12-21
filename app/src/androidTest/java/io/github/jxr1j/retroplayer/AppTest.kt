@@ -1,0 +1,154 @@
+package io.github.jxr1j.retroplayer
+
+import android.content.ComponentName
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import io.github.jxr1j.retroplayer.playback.PlaybackService
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Bedient die App wie ein Mensch, samt der Dateiauswahl von Android. */
+@RunWith(AndroidJUnit4::class)
+class AppTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app: Context = instrumentation.targetContext
+    private val device = UiDevice.getInstance(instrumentation)
+
+    @Before fun prepare() {
+        // Die Laufschrift bewegt sich immer, auf Ruhe zu warten hätte keinen Zweck.
+        Configurator.getInstance().waitForIdleTimeout = 500
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
+        device.executeShellCommand("cmd statusbar collapse")
+    }
+
+    @Test
+    fun pickFolderPlayInBackgroundAndOpenWith() {
+        val first = addMusic("Blechtest", "01 Morgenrot.mp3", "mp3.mp3", "audio/mpeg", repeat = 100)
+        addMusic("Blechtest", "02 Mittag.flac", "flac.flac", "audio/flac")
+        addMusic("Blechtest/Abend", "03 Abendrot.mp3", "mp3.mp3", "audio/mpeg")
+
+        app.startActivity(app.packageManager.getLaunchIntentForPackage(app.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        find(By.text("ORDNER WÄHLEN")).click()
+        find(By.text("Music")).click()
+        find(By.text("Blechtest")).click()
+        find(By.text("Abend"))
+        find(By.res("android:id/button1")).click() // «Diesen Ordner verwenden»
+        find(By.res("android:id/button1").enabled(true).pkg(DOCUMENTS)).click() // «Zulassen»
+
+        find(By.pkg(app.packageName).text("3 Titel"))
+        assertEquals("Der Zugriff muss einen Neustart überstehen", 1, app.contentResolver.persistedUriPermissions.count { it.isReadPermission })
+
+        find(By.pkg(app.packageName).text("Blechtest")).click()
+        find(By.desc("Pause"))
+        find(By.textContains("KBPS"))
+        withController { assertEquals(3, mediaItemCount) }
+
+        device.pressHome()
+        assertKeepsPlaying("im Hintergrund")
+        device.openNotification()
+        find(By.textContains("Morgenrot").pkg("com.android.systemui"))
+        device.executeShellCommand("cmd statusbar collapse")
+
+        device.executeShellCommand("input keyevent KEYCODE_HEADSETHOOK")
+        waitUntil("Kopfhörertaste pausiert") { !isPlaying }
+
+        app.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(first, "audio/mpeg").setPackage(app.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+        waitUntil("«Öffnen mit» spielt nur diese Datei") { isPlaying && mediaItemCount == 1 && currentMediaItem?.mediaId == first.toString() }
+        // Zurück beendet die App nicht, sonst ginge der Zugriff auf die Datei verloren.
+        device.pressBack()
+        assertKeepsPlaying("nach Zurück")
+        withController { stop(); clearMediaItems() }
+    }
+
+    @Test
+    fun isOfferedForEveryKindOfAudioFile() {
+        for (mime in listOf("audio/mpeg", "audio/mp4", "audio/flac", "audio/ogg", "audio/opus", "audio/x-wav", "audio/x-aiff", "audio/x-ms-wma", "audio/ac3", "application/ogg")) {
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://beispiel/1"), mime)
+            val offered = app.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }
+            assertTrue("$mime: $offered", app.packageName in offered)
+        }
+    }
+
+    /** Legt eine Testdatei unter `Music/` ab, bei Bedarf mehrmals hintereinander, damit sie länger dauert. */
+    private fun addMusic(folder: String, name: String, asset: String, mime: String, repeat: Int = 1): Uri {
+        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val path = "Music/$folder/"
+        app.contentResolver.query(
+            collection, arrayOf(MediaStore.Audio.Media._ID), "${MediaStore.Audio.Media.RELATIVE_PATH}=? AND ${MediaStore.Audio.Media.DISPLAY_NAME}=?", arrayOf(path, name), null,
+        )?.use { if (it.moveToFirst()) return ContentUris.withAppendedId(collection, it.getLong(0)) }
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, name)
+            put(MediaStore.Audio.Media.MIME_TYPE, mime)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, path)
+        }
+        val uri = app.contentResolver.insert(collection, values)!!
+        val content = instrumentation.context.assets.open(asset).use { it.readBytes() }
+        app.contentResolver.openOutputStream(uri)!!.use { out -> repeat(repeat) { out.write(content) } }
+        return uri
+    }
+
+    /** Sucht ein Element. Fehlt es, nennt der Fehler, was stattdessen auf dem Bildschirm steht. */
+    private fun find(selector: BySelector): UiObject2 = device.wait(Until.findObject(selector), 20_000) ?: throw AssertionError(
+        "$selector fehlt. Zu sehen: " + device.findObjects(By.textContains("")).mapNotNull { runCatching { it.text }.getOrNull() }.filter { it.isNotBlank() }.take(40),
+    )
+
+    private fun assertKeepsPlaying(where: String) {
+        var before = 0L
+        waitUntil("Spielt $where") { before = currentPosition; isPlaying }
+        waitUntil("Läuft $where weiter") { isPlaying && currentPosition > before + 1_000 }
+    }
+
+    private fun waitUntil(what: String, condition: MediaController.() -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        var state = ""
+        while (System.currentTimeMillis() < end) {
+            var met = false
+            withController {
+                met = condition()
+                state = "playing=$isPlaying state=$playbackState items=$mediaItemCount position=$currentPosition error=$playerError"
+            }
+            if (met) return
+            Thread.sleep(250)
+        }
+        throw AssertionError("$what: $state")
+    }
+
+    private fun withController(action: MediaController.() -> Unit) {
+        val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        lateinit var future: com.google.common.util.concurrent.ListenableFuture<MediaController>
+        instrumentation.runOnMainSync { future = MediaController.Builder(app, token).buildAsync() }
+        val controller = future.get(20, TimeUnit.SECONDS)
+        var failure: Throwable? = null
+        instrumentation.runOnMainSync {
+            failure = runCatching { controller.action() }.exceptionOrNull()
+            controller.release()
+        }
+        failure?.let { throw it }
+    }
+
+    private companion object {
+        val DOCUMENTS: java.util.regex.Pattern = java.util.regex.Pattern.compile(".*documentsui")
+    }
+}

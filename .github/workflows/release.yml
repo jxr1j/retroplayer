@@ -85,7 +85,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/release.p12"
 
   formate:
-    name: Formate auf dem Emulator abspielen
+    name: App und Formate auf dem Emulator prüfen
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -106,7 +106,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: aosp_atd
+          target: default # mit der Android-Dateiauswahl, die dem schlankeren aosp_atd fehlt
           arch: x86_64
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest --console=plain
