@@ -160,10 +160,9 @@ class AppTest {
         assertTrue("Bedienung $play über der Navigationsleiste $bars", play.bottom <= device.displayHeight - bars.bottom)
         val screen = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
         // Leuchtendes Grün gibt es im oberen Drittel nur auf dem Display.
-        val glowing = (0 until screen.width step 3).sumOf { x ->
-            (0 until screen.height / 3 step 3).count { y -> screen.getPixel(x, y).let { Color.green(it) > 200 && Color.red(it) < 140 } }
-        }
-        assertTrue("Leuchtende Punkte: $glowing", glowing > 300)
+        val points = (0 until screen.width step 3).flatMap { x -> (0 until screen.height / 3 step 3).map { y -> screen.getPixel(x, y) } }
+        val glowing = points.count { Color.green(it) > 200 && Color.red(it) < 140 }
+        assertTrue("Leuchtende Punkte: $glowing von ${points.size}", glowing > points.size / 100)
     }
 
     private fun waitFor(what: String, condition: () -> Boolean) {
