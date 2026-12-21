@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -147,8 +147,15 @@ fun ReorderableEntries(
     modifier: Modifier = Modifier, empty: String,
 ) {
     // Während des Ziehens gilt die eigene Reihenfolge, beim Loslassen übernimmt sie der Player.
-    var shown by remember(entries) { mutableStateOf(numbered(entries)) }
-    var grabbed by remember { mutableIntStateOf(-1) }
+    // Der Griff behält seine Funktionen vom ersten Zeichnen. Sie dürfen deshalb nur auf Zustände zugreifen, die immer dieselben bleiben.
+    val original by rememberUpdatedState(remember(entries) { numbered(entries) })
+    var shown by remember { mutableStateOf(original) }
+    var source by remember { mutableStateOf(entries) }
+    if (source !== entries) {
+        source = entries
+        shown = original
+    }
+    val move by rememberUpdatedState(onMove)
     val list = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
     val reorder = rememberReorderableLazyListState(list) { from, to ->
@@ -171,16 +178,13 @@ fun ReorderableEntries(
                     RowButton(Pixels.CLOSE, "${item.entry.title} entfernen", { onRemove(index) }, iconSize = 12.dp)
                     Box(
                         Modifier.width(48.dp).height(54.dp).draggableHandle(
-                            onDragStarted = {
-                                grabbed = index
-                                haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                            },
+                            onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
                             onDragStopped = {
-                                val target = shown.indexOfFirst { it.key == item.key }
-                                if (grabbed >= 0 && target >= 0 && target != grabbed) onMove(grabbed, target)
-                                grabbed = -1
+                                val from = original.indexOfFirst { it.key == item.key }
+                                val to = shown.indexOfFirst { it.key == item.key }
+                                if (from >= 0 && to >= 0 && from != to) move(from, to)
                             },
-                        ).semantics { contentDescription = "${item.entry.title} verschieben" },
+                        ).testTag("Griff ${item.entry.title}"),
                         Alignment.Center,
                     ) { PixelIcon(Pixels.HANDLE, size = 18.dp, color = Retro.label) }
                 }

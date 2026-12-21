@@ -3,6 +3,7 @@ package io.github.jxr1j.retroplayer.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.viewModels
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -11,12 +12,14 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
@@ -142,6 +145,18 @@ class MainScreenTest {
         return image
     }
 
+    /** Zieht einen Titel am Griff, Schritt für Schritt wie ein Finger. */
+    private fun drag(title: String, rows: Float) {
+        val handle = compose.onNodeWithTag("Griff $title", useUnmergedTree = true)
+        handle.performTouchInput { down(center) }
+        repeat(20) {
+            compose.onRoot().performTouchInput { moveBy(Offset(0f, rows * 1.05f * 54.dp.toPx() / 20)) }
+            compose.waitForIdle()
+        }
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+    }
+
     private fun tap(description: String) = compose.onNodeWithContentDescription(description).performClick()
 
     private fun tab(name: String) = compose.onNodeWithText(name.uppercase()).performClick()
@@ -249,6 +264,12 @@ class MainScreenTest {
         assertEquals("Zug", app.playlists.all.value.single().name)
 
         compose.onNodeWithText("Zug").performClick()
+        fun order() = app.playlists.all.value.single().entries.take(4).map { it.title.substringBefore(' ') }
+        drag("Aufbruch vor Sonnenaufgang", rows = 2f)
+        assertEquals(listOf("Seilschaft", "Der", "Aufbruch", "Gletschermilch"), order())
+        // Nochmals derselbe Griff: Er darf nicht von der alten Stelle ausgehen.
+        drag("Aufbruch vor Sonnenaufgang", rows = -1f)
+        assertEquals(listOf("Seilschaft", "Aufbruch", "Der", "Gletschermilch"), order())
         tap("Seilschaft entfernen")
         assertEquals(tracks.size - 1, app.playlists.all.value.single().entries.size)
         tap("Zurück zur Übersicht")
