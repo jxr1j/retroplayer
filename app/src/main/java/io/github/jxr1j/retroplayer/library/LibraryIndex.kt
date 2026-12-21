@@ -26,7 +26,7 @@ class LibraryIndex(folders: List<MusicFolder>) {
 
     /** Jedes Wort muss vorkommen, egal wo. Gross/klein und Akzente spielen keine Rolle: «beyonce» findet «Beyoncé». */
     fun search(text: String): List<Track> {
-        val words = fold(text).split(' ').filter { it.isNotEmpty() }
+        val words = words(text)
         if (words.isEmpty()) return emptyList()
         return searchable.filter { (_, content) -> words.all { it in content } }.map { it.first }
     }
@@ -60,6 +60,14 @@ class LibraryIndex(folders: List<MusicFolder>) {
 
         private fun fold(text: String): String =
             Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase(Locale.ROOT)
+
+        private fun words(text: String) = fold(text).split(' ').filter { it.isNotEmpty() }
+
+        /** Alben oder Interpreten, deren Name oder Beschreibung alle gesuchten Wörter enthält. */
+        fun filter(groups: List<TrackGroup>, text: String): List<TrackGroup> {
+            val words = words(text)
+            return if (words.isEmpty()) groups else groups.filter { group -> fold(group.name + "\n" + group.detail).let { content -> words.all { it in content } } }
+        }
 
         fun titles(count: Int) = if (count == 1) "1 Titel" else "$count Titel"
 

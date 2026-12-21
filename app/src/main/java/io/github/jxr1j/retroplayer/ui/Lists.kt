@@ -1,0 +1,203 @@
+package io.github.jxr1j.retroplayer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.jxr1j.retroplayer.library.Track
+import io.github.jxr1j.retroplayer.library.moved
+import io.github.jxr1j.retroplayer.playback.QueueEntry
+import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+
+/** Eine Zeile in einer Liste. Rechts ist Platz für Knöpfe. */
+@Composable
+fun ListRow(
+    title: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Pixels? = null,
+    current: Boolean = false, enabled: Boolean = true, detailColor: Color = Retro.listDim, buttons: @Composable () -> Unit = {},
+) = Row(
+    modifier
+        .fillMaxWidth()
+        .background(if (current) Retro.wellSelected else Color.Transparent)
+        .clickable(enabled = enabled, onClick = onClick)
+        .heightIn(min = 54.dp)
+        .padding(start = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    if (icon != null || current) PixelIcon(if (current) Pixels.PLAY else icon!!, Modifier.padding(end = 10.dp), 14.dp, if (current) Retro.lcdGlow else Retro.labelDim)
+    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+        ScreenText(title, color = if (current) Retro.lcdGlow else Retro.listText, size = 21.sp)
+        if (detail.isNotEmpty()) ScreenText(detail, color = if (current) Retro.lcdDim else detailColor, size = 17.sp)
+    }
+    buttons()
+}
+
+/** Flacher Knopf am Ende einer Zeile. */
+@Composable
+fun RowButton(icon: Pixels, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconSize: Dp = 16.dp) = Box(
+    modifier.width(44.dp).height(54.dp).clickable(onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
+    Alignment.Center,
+) { PixelIcon(icon, size = iconSize, color = Retro.labelDim) }
+
+/** Dunkles Fenster mit einer Liste und einem Rollbalken. */
+@Composable
+fun ListWell(modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), empty: String? = null, content: LazyListScope.() -> Unit) =
+    Row(modifier.bevel(raised = false, face = Retro.well).padding(2.dp)) {
+        if (empty != null) {
+            Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) { ScreenText(empty, color = Retro.listDim, maxLines = 10, align = TextAlign.Center) }
+        } else {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), state, content = content)
+            Scrollbar(state)
+        }
+    }
+
+/** Rollbalken zum Ziehen. Bei langen Listen kommt man damit schnell ans Ende. */
+@Composable
+private fun Scrollbar(state: LazyListState) {
+    val scope = rememberCoroutineScope()
+    val range by remember(state) {
+        derivedStateOf {
+            val info = state.layoutInfo
+            val visible = info.visibleItemsInfo.size
+            if (visible == 0 || !(state.canScrollForward || state.canScrollBackward)) null
+            else Triple(state.firstVisibleItemIndex, visible, info.totalItemsCount)
+        }
+    }
+    val (first, visible, total) = range ?: return
+    val current by rememberUpdatedState(first)
+    val last by rememberUpdatedState((total - visible).coerceAtLeast(1))
+    Box(
+        Modifier.width(18.dp).fillMaxHeight()
+            .pointerInput(state) {
+                var place = 0f
+                detectVerticalDragGestures(onDragStart = { place = current.toFloat() }) { event, amount ->
+                    event.consume()
+                    place = (place + amount / (size.height - SCROLL_THUMB.toPx()) * last).coerceIn(0f, last.toFloat())
+                    scope.launch { state.scrollToItem(Math.round(place)) }
+                }
+            }
+            .drawBehind {
+                drawRect(Retro.groove)
+                val thumb = SCROLL_THUMB.toPx()
+                val at = if (state.canScrollForward) first.toFloat() / last else 1f
+                translate(left = 1.dp.toPx(), top = at.coerceIn(0f, 1f) * (size.height - thumb)) {
+                    drawBevel(raised = true, face = null, edge = 1.5.dp, area = Size(size.width - 1.dp.toPx(), thumb))
+                }
+            },
+    )
+}
+
+private val SCROLL_THUMB = 44.dp
+
+/** Titel aus der Bibliothek. Antippen spielt die ganze Ansicht ab diesem Titel. */
+fun LazyListScope.trackRows(tracks: List<Track>, playingUri: String?, detail: (Track) -> String, onPlay: (Int) -> Unit, onMenu: (Track) -> Unit) =
+    itemsIndexed(tracks, key = { _, track -> track.uri }) { index, track ->
+        ListRow(track.title, detail(track), { onPlay(index) }, icon = Pixels.NOTE, current = track.uri == playingUri) {
+            RowButton(Pixels.MENU, "Aktionen für ${track.title}", { onMenu(track) })
+        }
+    }
+
+/** Eine Liste zum Umsortieren: Am Griff ziehen verschiebt, das Kreuz entfernt. */
+@Composable
+fun ReorderableEntries(
+    entries: List<QueueEntry>, currentIndex: Int, onPlay: (Int) -> Unit, onRemove: (Int) -> Unit, onMove: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier, empty: String,
+) {
+    // Während des Ziehens gilt die eigene Reihenfolge, beim Loslassen übernimmt sie der Player.
+    var shown by remember(entries) { mutableStateOf(numbered(entries)) }
+    var grabbed by remember { mutableIntStateOf(-1) }
+    val list = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    val reorder = rememberReorderableLazyListState(list) { from, to ->
+        shown = shown.moved(from.index, to.index)
+        haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+    }
+    val playing = numberedKey(entries, currentIndex)
+    LaunchedEffect(Unit) { if (currentIndex > 2) list.scrollToItem(currentIndex - 2) }
+    ListWell(modifier, list, empty.takeIf { entries.isEmpty() }) {
+        itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
+            ReorderableItem(reorder, item.key) { dragging ->
+                val actions = listOfNotNull(
+                    CustomAccessibilityAction("Nach oben") { onMove(index, index - 1); true }.takeIf { index > 0 },
+                    CustomAccessibilityAction("Nach unten") { onMove(index, index + 1); true }.takeIf { index < shown.lastIndex },
+                )
+                ListRow(
+                    item.entry.title, item.entry.artist.orEmpty(), { onPlay(index) },
+                    Modifier.then(if (dragging) Modifier.bevel() else Modifier).semantics { customActions = actions }, current = item.key == playing,
+                ) {
+                    RowButton(Pixels.CLOSE, "${item.entry.title} entfernen", { onRemove(index) }, iconSize = 12.dp)
+                    Box(
+                        Modifier.width(48.dp).height(54.dp).draggableHandle(
+                            onDragStarted = {
+                                grabbed = index
+                                haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            },
+                            onDragStopped = {
+                                val target = shown.indexOfFirst { it.key == item.key }
+                                if (grabbed >= 0 && target >= 0 && target != grabbed) onMove(grabbed, target)
+                                grabbed = -1
+                            },
+                        ).semantics { contentDescription = "${item.entry.title} verschieben" },
+                        Alignment.Center,
+                    ) { PixelIcon(Pixels.HANDLE, size = 18.dp, color = Retro.label) }
+                }
+            }
+        }
+    }
+}
+
+private data class NumberedEntry(val key: String, val entry: QueueEntry)
+
+/** Derselbe Titel darf mehrmals vorkommen, braucht aber jedes Mal einen eigenen Schlüssel. */
+private fun numbered(entries: List<QueueEntry>): List<NumberedEntry> {
+    val seen = HashMap<String, Int>()
+    return entries.map { entry -> NumberedEntry("${seen.merge(entry.uri, 1, Int::plus)} ${entry.uri}", entry) }
+}
+
+private fun numberedKey(entries: List<QueueEntry>, index: Int): String? {
+    val uri = entries.getOrNull(index)?.uri ?: return null
+    return "${(0..index).count { entries[it].uri == uri }} $uri"
+}

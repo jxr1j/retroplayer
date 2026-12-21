@@ -8,6 +8,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.ControllerInfo
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
@@ -16,6 +17,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.jxr1j.retroplayer.App
 import io.github.jxr1j.retroplayer.MainActivity
+import io.github.jxr1j.retroplayer.R
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,11 +44,13 @@ class PlaybackService : MediaSessionService() {
         val app = application as App
         val sound = SoundChain(Equalizer(), app.spectrum)
         player = PlayerFactory.create(this, sound)
+        player.shuffleOrder = QueueShuffleOrder.create(0)
         player.shuffleModeEnabled = app.settings.state.value.shuffle
         player.repeatMode = app.settings.state.value.repeatMode
         player.addListener(SkipBrokenTracks(player) { app.skippedTracks.tryEmit(it) })
         player.addListener(SaveQueue())
         player.addListener(SaveModes(app.settings))
+        player.addListener(ShuffleFromHere())
         player.addAnalyticsListener(MeasureLatency(app.spectrum))
         val loops = LoopController(player)
         scope.launch {
@@ -59,6 +63,7 @@ class PlaybackService : MediaSessionService() {
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_notification) })
         session = MediaSession.Builder(this, player).setSessionActivity(openApp).setCallback(Callback()).build()
         scope.launch {
             val saved = loadQueue()
@@ -120,6 +125,13 @@ class PlaybackService : MediaSessionService() {
         override fun onShuffleModeEnabledChanged(enabled: Boolean) = settings.update { it.copy(shuffle = enabled) }
 
         override fun onRepeatModeChanged(mode: Int) = settings.update { it.copy(repeatMode = mode) }
+    }
+
+    /** Beim Einschalten von Zufall kommen nach dem laufenden Titel alle anderen, nicht nur ein zufälliger Rest. */
+    private inner class ShuffleFromHere : Player.Listener {
+        override fun onShuffleModeEnabledChanged(enabled: Boolean) {
+            if (enabled) player.shuffleOrder = QueueShuffleOrder.create(player.mediaItemCount, player.currentMediaItemIndex)
+        }
     }
 
     /** Merkt sich, wie viel Ton zwischen App und Lautsprecher im Puffer liegt, damit das Spektrum zum Gehörten passt. */

@@ -46,6 +46,8 @@ android {
             ndk { abiFilters += "arm64-v8a" }
         }
         debug {
+            // Eigene ID, damit eine Testversion neben der richtigen App Platz hat.
+            applicationIdSuffix = ".debug"
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         }
     }
@@ -88,7 +90,6 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
-    implementation(libs.compose.material3)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
@@ -97,6 +98,8 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.reorderable)
 
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.ext.junit)
