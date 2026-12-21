@@ -53,7 +53,7 @@ class PlaybackTest {
         val heard = play("gapless-1.mp3", "gapless-2.mp3")
         assertNull(heard.error)
         assertEquals(2 * 44_100, heard.frames)
-        assertEquals(440.0, heard.frequency(), 2.0)
+        assertEquals(440.0, heard.frequency(), 1.0)
     }
 
     @Test
@@ -66,7 +66,7 @@ class PlaybackTest {
     private fun assertPlays(name: String, exact: Boolean = false) {
         val heard = play(name)
         assertNull("$name: ${heard.error?.errorCodeName} ${heard.error?.cause}", heard.error)
-        assertEquals("$name: Tonhöhe", 440.0, heard.frequency(), 5.0)
+        assertEquals("$name: Tonhöhe", 440.0, heard.frequency(), 1.0)
         assertTrue("$name: Lautstärke ${heard.peak}", heard.peak > 3_000)
         val seconds = heard.frames.toDouble() / heard.sampleRate
         if (exact) assertEquals("$name: Samples", 66_150, heard.frames) else assertEquals("$name: Länge", 1.5, seconds, 0.12)
@@ -79,8 +79,10 @@ class PlaybackTest {
         var frames = 0
         var peak = 0
         private var channels = 0
-        private var crossings = 0
-        private var last = 0
+        private var wasLow = false
+        private var cycles = 0
+        private var firstCycleAt = 0
+        private var lastCycleAt = 0
 
         override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
             check(encoding == C.ENCODING_PCM_16BIT)
@@ -92,14 +94,19 @@ class PlaybackTest {
             val samples = buffer.order(ByteOrder.nativeOrder()).asShortBuffer()
             for (i in 0 until samples.remaining() step channels) {
                 val value = samples.get(i).toInt()
-                if (last < 0 && value >= 0) crossings++
-                if (value != 0) last = value
+                if (value < -AUDIBLE) wasLow = true
+                if (value > AUDIBLE && wasLow) {
+                    wasLow = false
+                    if (cycles++ == 0) firstCycleAt = frames
+                    lastCycleAt = frames
+                }
                 peak = maxOf(peak, kotlin.math.abs(value))
                 frames++
             }
         }
 
-        fun frequency() = crossings * sampleRate.toDouble() / frames
+        /** Schwingungen pro Sekunde, gemessen vom ersten bis zum letzten hörbaren Durchgang. */
+        fun frequency() = (cycles - 1) * sampleRate.toDouble() / (lastCycleAt - firstCycleAt)
     }
 
     private fun play(vararg names: String): Heard {
@@ -137,5 +144,10 @@ class PlaybackTest {
         val file = File(app.cacheDir, name)
         instrumentation.context.assets.open(name).use { input -> file.outputStream().use(input::copyTo) }
         return file.toURI().toString()
+    }
+
+    private companion object {
+        /** Darunter liegt das Rauschen der Encoder, das nicht als Schwingung zählen darf. */
+        const val AUDIBLE = 500
     }
 }
