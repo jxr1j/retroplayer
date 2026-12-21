@@ -8,6 +8,8 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +27,8 @@ data class LibraryState(
     /** Ordner, die nicht mehr erreichbar sind, etwa weil sie gelöscht wurden. */
     val unreachable: Set<String> = emptySet(),
     val loaded: Boolean = false,
+    /** Titel, deren Tags noch gelesen werden. */
+    val tagsPending: Int = 0,
 )
 
 /** Die gewählten Ordner und ihre Titel. Der Zugriff wird dauerhaft gesichert und übersteht einen Neustart. */
@@ -33,6 +37,7 @@ class Library(
     storage: File,
     private val scope: CoroutineScope,
     private val scanner: FolderScanner = FolderScanner(resolver),
+    private val readTags: (Track) -> Tags,
 ) {
     private val file = JsonFile(File(storage, "library.json"), ListSerializer(MusicFolder.serializer()))
     private val mutableState = MutableStateFlow(LibraryState())
@@ -41,6 +46,7 @@ class Library(
     /** Es wird immer nur ein Ordner aufs Mal eingelesen. */
     private val scanLock = Mutex()
     private val saveLock = Mutex()
+    private val tagLock = Mutex()
 
     init {
         scope.launch {
@@ -54,6 +60,7 @@ class Library(
                     loaded = true,
                 )
             }
+            readMissingTags()
         }
     }
 
@@ -92,8 +99,27 @@ class Library(
                 scanLock.withLock { scanOne(key) }
                 save()
             }
+            readMissingTags()
         }
     }
+
+    /** Liest fehlende Tags im Hintergrund. Die Titel sind schon vorher abspielbar. */
+    private suspend fun readMissingTags() = tagLock.withLock {
+        val missing = state.value.folders.flatMap { it.tracks }.filter { it.tags == null }
+        for (group in missing.chunked(TAG_GROUP)) {
+            mutableState.update { current -> current.copy(tagsPending = current.folders.sumOf { f -> f.tracks.count { it.tags == null } }) }
+            val read = withContext(Dispatchers.IO.limitedParallelism(TAG_READERS)) {
+                group.map { track -> async { track.uri to readTags(track) } }.awaitAll().toMap()
+            }
+            mutableState.update { current -> current.copy(folders = current.folders.map { it.withTags(read) }) }
+        }
+        mutableState.update { it.copy(tagsPending = 0) }
+        if (missing.isNotEmpty()) save()
+    }
+
+    private fun MusicFolder.withTags(read: Map<String, Tags>): MusicFolder =
+        if (tracks.none { it.uri in read }) this
+        else copy(tracks = tracks.map { track -> read[track.uri]?.let { track.copy(tags = it) } ?: track })
 
     private suspend fun scanOne(key: String) {
         val scanned = try {
@@ -106,10 +132,15 @@ class Library(
             null
         }
         mutableState.update { current ->
+            // Tags unveränderter Dateien übernehmen, damit «Neu einlesen» schnell geht.
+            val known = current.folders.find { it.treeUri == key }?.tracks.orEmpty().associateBy { it.uri }
+            val fresh = scanned?.copy(
+                tracks = scanned.tracks.map { track -> track.copy(tags = known[track.uri]?.takeIf(track::isSameFile)?.tags) },
+            )
             current.copy(
                 // Bei einem Fehler bleiben die bisherigen Titel stehen; der Ordner könnte auf einer SD-Karte liegen.
-                folders = if (scanned == null) current.folders
-                else current.folders.map { if (it.treeUri == key) scanned else it },
+                folders = if (fresh == null) current.folders
+                else current.folders.map { if (it.treeUri == key) fresh else it },
                 scanning = current.scanning - key,
                 unreachable = if (scanned == null) current.unreachable + key else current.unreachable - key,
             )
@@ -122,4 +153,11 @@ class Library(
 
     private fun fallbackName(treeUri: Uri): String =
         treeUri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.ifEmpty { null } ?: "Ordner"
+
+    private companion object {
+        const val TAG_READERS = 4
+
+        /** So viele Titel erscheinen jeweils miteinander, damit die Ansichten nicht für jeden einzeln neu aufgebaut werden. */
+        const val TAG_GROUP = 200
+    }
 }

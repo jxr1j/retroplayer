@@ -4,6 +4,7 @@ kotlin = "2.4.21"
 # Media3 und NextLib müssen zusammenpassen: NextLib-Version = <Media3>-<NextLib>
 media3 = "1.12.0-rc01"
 nextlib = "1.12.0-rc01-0.20.0"
+reorderable = "3.1.0"
 composeBom = "2026.12.00"
 activityCompose = "1.13.1"
 lifecycle = "2.11.1"
@@ -16,9 +17,11 @@ testExtJunit = "1.3.0"
 
 [libraries]
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-inspector = { module = "androidx.media3:media3-inspector", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 media3-test-utils = { module = "androidx.media3:media3-test-utils", version.ref = "media3" }
 nextlib-media3ext = { module = "io.github.anilbeesetti:nextlib-media3ext", version.ref = "nextlib" }
+reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }

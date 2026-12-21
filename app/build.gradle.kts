@@ -64,7 +64,8 @@ android {
     lint {
         warningsAsErrors = false
         abortOnError = true
-        disable += "GradleDependency"
+        // Media3 ist auf eine feste Version gesetzt, seine «instabilen» Schnittstellen können sich also nicht unbemerkt ändern.
+        disable += listOf("GradleDependency", "UnsafeOptInUsageError")
     }
 
     packaging {
@@ -75,12 +76,12 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_17
-        optIn.add("androidx.media3.common.util.UnstableApi")
     }
 }
 
 dependencies {
     implementation(libs.media3.exoplayer)
+    implementation(libs.media3.inspector)
     implementation(libs.media3.session)
     implementation(libs.nextlib.media3ext)
 
@@ -94,6 +95,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.guava)
     implementation(libs.serialization.json)
+    implementation(libs.reorderable)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

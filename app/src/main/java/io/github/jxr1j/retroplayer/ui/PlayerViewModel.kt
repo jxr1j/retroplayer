@@ -2,6 +2,7 @@ package io.github.jxr1j.retroplayer.ui
 
 import android.app.Application
 import android.content.ComponentName
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
@@ -76,7 +77,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     connection = null
                 }
             },
-            context.mainExecutor,
+            ContextCompat.getMainExecutor(context),
         )
     }
 

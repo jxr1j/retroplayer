@@ -31,7 +31,11 @@ jobs:
           cache: gradle
 
       - name: Tests
-        run: ./gradlew testDebugUnitTest lintRelease --console=plain
+        run: ./gradlew testDebugUnitTest lintRelease --console=plain --continue
+
+      - name: Testergebnisse anzeigen
+        if: always()
+        run: tools/ci-results.py app/build/test-results app/build/reports
 
       - name: Signaturschlüssel bereitstellen
         id: key
@@ -106,3 +110,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest --console=plain
+
+      - name: Testergebnisse anzeigen
+        if: always()
+        run: tools/ci-results.py app/build/outputs/androidTest-results

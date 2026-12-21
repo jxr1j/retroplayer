@@ -61,7 +61,12 @@ class LibraryTest {
         override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
     }
 
-    private fun library() = Library(resolver, storage.root, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+    private val tagsRead = java.util.concurrent.ConcurrentLinkedQueue<String>()
+
+    private fun library() = Library(
+        resolver, storage.root, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        readTags = { track -> tagsRead += track.name; Tags(title = "Tag ${track.name}") },
+    )
 
     private fun Library.await(condition: (LibraryState) -> Boolean): LibraryState {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
@@ -74,7 +79,7 @@ class LibraryTest {
         error("unerreichbar")
     }
 
-    private fun Library.awaitIdle() = await { it.loaded && it.scanning.isEmpty() }
+    private fun Library.awaitIdle() = await { state -> state.loaded && state.scanning.isEmpty() && state.folders.all { f -> f.tracks.all { it.tags != null } } }
 
     private fun awaitSaved(text: String) {
         val file = java.io.File(storage.root, "library.json")
@@ -90,13 +95,23 @@ class LibraryTest {
     @Test
     fun `Ordner wird samt Unterordnern eingelesen und übersteht einen Neustart`() {
         library().apply { add(music) }.awaitIdle()
-        awaitSaved("2.flac")
+        awaitSaved("Tag 2.flac")
 
         val folder = library().awaitIdle().folders.single()
         assertEquals("Musik", folder.name)
         assertEquals(listOf("a.mp3", "1.flac", "2.flac"), folder.tracks.map { it.name })
         assertEquals(1, folder.unsupported)
         assertTrue(resolver.persistedUriPermissions.any { it.uri == music && it.isReadPermission })
+    }
+
+    @Test
+    fun `Tags unveränderter Dateien werden nicht nochmals gelesen`() {
+        val library = library()
+        library.add(music)
+        assertEquals("Tag a.mp3", library.awaitIdle().folders.single().tracks.first().title)
+        library.rescanAll()
+        library.awaitIdle()
+        assertEquals(3, tagsRead.size)
     }
 
     @Test

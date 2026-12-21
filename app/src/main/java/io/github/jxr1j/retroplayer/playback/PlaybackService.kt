@@ -6,6 +6,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.ControllerInfo
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
@@ -37,9 +39,23 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         store = QueueStore(filesDir)
-        player = PlayerFactory.create(this)
-        player.addListener(SkipBrokenTracks(player) { (application as App).skippedTracks.tryEmit(it) })
+        val app = application as App
+        val sound = SoundChain(Equalizer(), app.spectrum)
+        player = PlayerFactory.create(this, sound)
+        player.shuffleModeEnabled = app.settings.state.value.shuffle
+        player.repeatMode = app.settings.state.value.repeatMode
+        player.addListener(SkipBrokenTracks(player) { app.skippedTracks.tryEmit(it) })
         player.addListener(SaveQueue())
+        player.addListener(SaveModes(app.settings))
+        player.addAnalyticsListener(MeasureLatency(app.spectrum))
+        val loops = LoopController(player)
+        scope.launch {
+            app.settings.state.collect { settings ->
+                player.playbackParameters = settings.playbackParameters()
+                sound.equalizer.gains = settings.audibleEqualizer()
+                loops.apply(settings)
+            }
+        }
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -97,6 +113,20 @@ class PlaybackService : MediaSessionService() {
 
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) savePlace()
+        }
+    }
+
+    private class SaveModes(private val settings: SettingsStore) : Player.Listener {
+        override fun onShuffleModeEnabledChanged(enabled: Boolean) = settings.update { it.copy(shuffle = enabled) }
+
+        override fun onRepeatModeChanged(mode: Int) = settings.update { it.copy(repeatMode = mode) }
+    }
+
+    /** Merkt sich, wie viel Ton zwischen App und Lautsprecher im Puffer liegt, damit das Spektrum zum Gehörten passt. */
+    private class MeasureLatency(private val spectrum: SpectrumTap) : AnalyticsListener {
+        override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, config: AudioSink.AudioTrackConfig) {
+            val channels = Integer.bitCount(config.channelConfig).coerceAtLeast(1)
+            spectrum.latency = config.bufferSize / (2 * channels)
         }
     }
 
