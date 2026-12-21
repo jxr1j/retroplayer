@@ -96,6 +96,12 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+          # Die Werkzeuge für den Emulator braucht nur dieser Job. Die zusätzliche Datei gibt ihm einen eigenen Zwischenspeicher.
+          cache-dependency-path: |
+            **/*.gradle*
+            **/gradle-wrapper.properties
+            gradle/*.versions.toml
+            .github/workflows/release.yml
 
       - name: Hardwarebeschleunigung für den Emulator freigeben
         run: |

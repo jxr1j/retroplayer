@@ -5,8 +5,12 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.view.WindowInsets
+import android.view.WindowManager
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -65,6 +69,8 @@ class AppTest {
         find(By.desc("Pause"))
         find(By.textContains("KBPS"))
         withController { assertEquals(3, mediaItemCount) }
+
+        assertScreenIsDrawnBetweenSystemBars()
 
         // Mit der Bildschirmtastatur: Das Fenster darf nicht verschwinden, wenn sie erscheint.
         find(By.desc("Tempo 1.00 fach")).click()
@@ -144,6 +150,20 @@ class AppTest {
         var before = 0L
         waitUntil("Spielt $where") { before = currentPosition; isPlaying }
         waitUntil("Läuft $where weiter") { isPlaying && currentPosition > before + 1_000 }
+    }
+
+    private fun assertScreenIsDrawnBetweenSystemBars() {
+        val bars = app.getSystemService(WindowManager::class.java).maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+        val title = find(By.text("BLECHKLANG")).visibleBounds
+        val play = find(By.desc("Pause")).visibleBounds
+        assertTrue("Titelzeile $title unter der Statusleiste $bars", title.top >= bars.top)
+        assertTrue("Bedienung $play über der Navigationsleiste $bars", play.bottom <= device.displayHeight - bars.bottom)
+        val screen = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        // Leuchtendes Grün gibt es im oberen Drittel nur auf dem Display.
+        val glowing = (0 until screen.width step 3).sumOf { x ->
+            (0 until screen.height / 3 step 3).count { y -> screen.getPixel(x, y).let { Color.green(it) > 200 && Color.red(it) < 140 } }
+        }
+        assertTrue("Leuchtende Punkte: $glowing", glowing > 300)
     }
 
     private fun waitFor(what: String, condition: () -> Boolean) {
