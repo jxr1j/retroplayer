@@ -18,7 +18,11 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import io.github.jxr1j.retroplayer.playback.PlaybackService
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,9 +46,9 @@ class AppTest {
 
     @Test
     fun pickFolderPlayInBackgroundAndOpenWith() {
-        val first = addMusic("Blechtest", "01 Morgenrot.mp3", "mp3.mp3", "audio/mpeg", repeat = 100)
-        addMusic("Blechtest", "02 Mittag.flac", "flac.flac", "audio/flac")
-        addMusic("Blechtest/Abend", "03 Abendrot.mp3", "mp3.mp3", "audio/mpeg")
+        val first = addMusic("Blechtest", "01 Morgenrot.wav", twoMinuteTone(), "audio/x-wav")
+        addMusic("Blechtest", "02 Mittag.flac", asset("flac.flac"), "audio/flac")
+        addMusic("Blechtest/Abend", "03 Abendrot.mp3", asset("mp3.mp3"), "audio/mpeg")
 
         app.startActivity(app.packageManager.getLaunchIntentForPackage(app.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
         find(By.text("ORDNER WÄHLEN")).click()
@@ -72,7 +76,7 @@ class AppTest {
         waitUntil("Kopfhörertaste pausiert") { !isPlaying }
 
         app.startActivity(
-            Intent(Intent.ACTION_VIEW).setDataAndType(first, "audio/mpeg").setPackage(app.packageName)
+            Intent(Intent.ACTION_VIEW).setDataAndType(first, "audio/x-wav").setPackage(app.packageName)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
         )
         waitUntil("«Öffnen mit» spielt nur diese Datei") { isPlaying && mediaItemCount == 1 && currentMediaItem?.mediaId == first.toString() }
@@ -91,8 +95,22 @@ class AppTest {
         }
     }
 
-    /** Legt eine Testdatei unter `Music/` ab, bei Bedarf mehrmals hintereinander, damit sie länger dauert. */
-    private fun addMusic(folder: String, name: String, asset: String, mime: String, repeat: Int = 1): Uri {
+    private fun asset(name: String): ByteArray = instrumentation.context.assets.open(name).use { it.readBytes() }
+
+    /** Lang genug, dass während des ganzen Tests derselbe Titel läuft. */
+    private fun twoMinuteTone(): ByteArray {
+        val rate = 8_000
+        val samples = rate * 120
+        val wav = ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN)
+        wav.put("RIFF".toByteArray()).putInt(36 + samples * 2).put("WAVEfmt ".toByteArray()).putInt(16)
+        wav.putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
+        wav.put("data".toByteArray()).putInt(samples * 2)
+        repeat(samples) { wav.putShort((sin(it * 2 * PI * 440 / rate) * 8_000).toInt().toShort()) }
+        return wav.array()
+    }
+
+    /** Legt eine Testdatei unter `Music/` ab. */
+    private fun addMusic(folder: String, name: String, content: ByteArray, mime: String): Uri {
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val path = "Music/$folder/"
         app.contentResolver.query(
@@ -104,8 +122,7 @@ class AppTest {
             put(MediaStore.Audio.Media.RELATIVE_PATH, path)
         }
         val uri = app.contentResolver.insert(collection, values)!!
-        val content = instrumentation.context.assets.open(asset).use { it.readBytes() }
-        app.contentResolver.openOutputStream(uri)!!.use { out -> repeat(repeat) { out.write(content) } }
+        app.contentResolver.openOutputStream(uri)!!.use { it.write(content) }
         return uri
     }
 
