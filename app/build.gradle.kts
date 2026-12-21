@@ -1,0 +1,105 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+/** Laufende Nummer aus GitHub Actions. Sie muss mit jeder Version steigen, sonst lehnt Android das Update ab. */
+val buildNumber = providers.environmentVariable("BUILD_NUMBER").orNull?.toInt() ?: 1
+val keystorePath = providers.environmentVariable("KEYSTORE_FILE").orNull
+val signingPassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
+
+android {
+    namespace = "io.github.jxr1j.retroplayer"
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
+
+    defaultConfig {
+        // Nie ändern: Eine andere ID wäre für Android eine andere App, Updates gingen nicht mehr.
+        applicationId = "io.github.jxr1j.retroplayer"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = buildNumber
+        versionName = "0.1.$buildNumber"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = signingPassword
+                keyAlias = "blechklang"
+                keyPassword = signingPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Bewusst ohne R8: Was getestet wurde, wird auch ausgeliefert.
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+            ndk { abiFilters += "arm64-v8a" }
+        }
+        debug {
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
+    }
+
+    buildFeatures { compose = true }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
+    lint {
+        warningsAsErrors = false
+        abortOnError = true
+        disable += "GradleDependency"
+    }
+
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_17
+        optIn.add("androidx.media3.common.util.UnstableApi")
+    }
+}
+
+dependencies {
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
+    implementation(libs.nextlib.media3ext)
+
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.coroutines.android)
+    implementation(libs.coroutines.guava)
+    implementation(libs.serialization.json)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.media3.test.utils)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+}
