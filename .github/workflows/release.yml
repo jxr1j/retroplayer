@@ -109,8 +109,8 @@ jobs:
           target: default # mit der Android-Dateiauswahl, die dem schlankeren aosp_atd fehlt
           arch: x86_64
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest --console=plain
+          script: bash -o pipefail -c './gradlew connectedDebugAndroidTest --console=plain 2>&1 | tee "$RUNNER_TEMP/emulator.log"'
 
       - name: Testergebnisse anzeigen
         if: always()
-        run: tools/ci-results.py app/build/outputs/androidTest-results
+        run: tools/ci-results.py app/build/outputs/androidTest-results --log "$RUNNER_TEMP/emulator.log"
