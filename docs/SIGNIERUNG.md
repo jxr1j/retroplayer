@@ -19,7 +19,8 @@ Diesen Schlüssel erzeugst du einmal und hinterlegst ihn bei GitHub. Danach läu
    ```
 
    Du wirst zweimal nach einem Passwort gefragt. Nimm ein langes, neues Passwort und speichere es im
-   Passwortmanager. Beim Tippen siehst du nichts, das ist normal.
+   Passwortmanager. Beim Tippen siehst du nichts, das ist normal. Umlaute gehen im Passwort nicht, sonst
+   meldet `keytool` «Password is not ASCII» und erzeugt keinen Schlüssel.
 
    Meldet das Terminal `keytool: command not found`, installiere zuerst Java und wiederhole den Befehl:
 
@@ -56,7 +57,9 @@ base64 -i blechklang.p12 | pbcopy
    | Name | Inhalt |
    |---|---|
    | `KEYSTORE_BASE64` | der kopierte lange Text |
-   | `KEYSTORE_PASSWORD` | dein Passwort |
+   | `KEYSTORE_PASSWORD` | das Passwort, das du bei `keytool` eingetippt hast |
+
+   Ein Secret korrigieren: beim Namen auf den Stift klicken, den Inhalt neu einfügen, **Update secret**.
 
 3. Hast du Weg A benutzt, lösche den Codespace: [github.com/codespaces](https://github.com/codespaces) → **… → Delete**.
 
@@ -75,5 +78,5 @@ Ab jetzt passiert das bei jedem Push auf `main` von selbst.
 | Meldung | Ursache |
 |---|---|
 | Actions: «Kein Signaturschlüssel» | Ein Secret fehlt oder ist falsch benannt. |
-| Actions: «Signaturschlüssel passt nicht» | Falsches Passwort, oder der Text wurde nicht vollständig kopiert. |
+| Actions: «Signaturschlüssel passt nicht» | Der Text dahinter sagt, welches Secret falsch ist. Korrigiere es und starte den Build neu. |
 | Handy: «App nicht installiert» | Die alte Version hat einen anderen Schlüssel. Deinstallieren und neu installieren. |

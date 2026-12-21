@@ -9,7 +9,7 @@ plugins {
 /** Laufende Nummer aus GitHub Actions. Sie muss mit jeder Version steigen, sonst lehnt Android das Update ab. */
 val buildNumber = providers.environmentVariable("BUILD_NUMBER").orNull?.toInt() ?: 1
 val keystorePath = providers.environmentVariable("KEYSTORE_FILE").orNull
-val signingPassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
+val signingPassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull?.filterNot { it == '\r' || it == '\n' }
 
 android {
     namespace = "io.github.jxr1j.retroplayer"

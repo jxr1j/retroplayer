@@ -47,10 +47,8 @@ jobs:
             echo "::warning title=Kein Signaturschlüssel::Die Secrets KEYSTORE_BASE64 und KEYSTORE_PASSWORD fehlen. Es entsteht keine APK. Anleitung: docs/SIGNIERUNG.md"
             exit 0
           fi
-          umask 077
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/release.p12"
-          if ! keytool -list -keystore "$RUNNER_TEMP/release.p12" -storepass:env KEYSTORE_PASSWORD -alias blechklang > /dev/null; then
-            echo "::error title=Signaturschlüssel passt nicht::Schlüssel oder Passwort stimmen nicht. Anleitung: docs/SIGNIERUNG.md"
+          if ! problem=$(tools/check-key.sh "$RUNNER_TEMP/release.p12"); then
+            echo "::error title=Signaturschlüssel passt nicht::$problem Anleitung: docs/SIGNIERUNG.md"
             exit 1
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
