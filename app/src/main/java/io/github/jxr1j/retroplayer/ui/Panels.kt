@@ -52,10 +52,9 @@ fun PositionSlider(ui: PlayerUi, positionMs: Long, settings: Settings, onPreview
     )
 }
 
-/** Die Geschwindigkeit, immer sichtbar. */
+/** Die Geschwindigkeit, immer sichtbar. [onEdit] öffnet die Eingabe als Zahl. */
 @Composable
-fun TempoPanel(speed: Int, onSpeed: (Int) -> Unit, onStep: (Int) -> Unit, modifier: Modifier = Modifier) {
-    var editing by rememberSaveable { mutableStateOf(false) }
+fun TempoPanel(speed: Int, onSpeed: (Int) -> Unit, onStep: (Int) -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier) {
     val reset = { onSpeed(Settings.NORMAL_SPEED) }
     Panel(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -73,7 +72,7 @@ fun TempoPanel(speed: Int, onSpeed: (Int) -> Unit, onStep: (Int) -> Unit, modifi
                 Modifier.width(78.dp).height(42.dp).bevel(raised = false, face = Retro.lcd)
                     .combinedClickable(
                         remember { MutableInteractionSource() }, indication = null,
-                        onClickLabel = "Tempo als Zahl eingeben", onDoubleClick = reset, onClick = { editing = true },
+                        onClickLabel = "Tempo als Zahl eingeben", onDoubleClick = reset, onClick = onEdit,
                     )
                     .semantics { contentDescription = "Tempo ${Settings.formatSpeed(speed)} fach" },
                 Alignment.Center,
@@ -86,7 +85,6 @@ fun TempoPanel(speed: Int, onSpeed: (Int) -> Unit, onStep: (Int) -> Unit, modifi
             }
         }
     }
-    if (editing) SpeedDialog(speed, { editing = false }, onSpeed)
 }
 
 private val SPEED_PRESETS = listOf(75, 100, 125, 150)

@@ -45,7 +45,9 @@ fun MainScreen(app: App, player: PlayerViewModel, onLeave: () -> Unit) {
     val settings by app.settings.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.FOLDERS) }
     var preview by remember { mutableStateOf<Long?>(null) }
+    var editingSpeed by rememberSaveable { mutableStateOf(false) }
     val typing = WindowInsets.isImeVisible
+    val setSpeed = { speed: Int -> app.settings.update { it.withSpeed(speed) } }
 
     // Statt sich zu beenden, geht die App in den Hintergrund. Sonst verlöre sie den Zugriff auf Dateien aus «Öffnen mit».
     BackHandler(onBack = onLeave)
@@ -70,11 +72,13 @@ fun MainScreen(app: App, player: PlayerViewModel, onLeave: () -> Unit) {
         Browser(app, player, ui, tab, Modifier.fillMaxWidth().weight(1f))
 
         if (!typing) {
-            TempoPanel(settings.speed, { speed -> app.settings.update { it.withSpeed(speed) } }, { step -> app.settings.update { it.withSpeed(it.speed + step) } })
+            TempoPanel(settings.speed, setSpeed, { step -> app.settings.update { it.withSpeed(it.speed + step) } }, { editingSpeed = true })
             if (settings.advanced) AdvancedPanel(ui, settings, app.settings::update, player::exactPosition, player::say)
             Transport(ui, player, Modifier.fillMaxWidth().padding(bottom = 6.dp))
         }
     }
+    // Bewusst hier und nicht im Tempo-Feld: Das verschwindet, sobald die Tastatur erscheint.
+    if (editingSpeed) SpeedDialog(settings.speed, { editingSpeed = false }, setSpeed)
 }
 
 /** Kopfzeile einer Unteransicht mit Zurück-Knopf. */

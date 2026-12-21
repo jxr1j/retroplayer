@@ -66,6 +66,15 @@ class AppTest {
         find(By.textContains("KBPS"))
         withController { assertEquals(3, mediaItemCount) }
 
+        // Mit der Bildschirmtastatur: Das Fenster darf nicht verschwinden, wenn sie erscheint.
+        find(By.desc("Tempo 1.00 fach")).click()
+        find(By.text("SETZEN"))
+        waitFor("Die Tastatur erscheint") { "mInputShown=true" in device.executeShellCommand("dumpsys input_method") }
+        find(By.clazz("android.widget.EditText")).text = "0.87"
+        find(By.text("SETZEN")).click()
+        find(By.desc("Tempo 0.87 fach"))
+        withController { assertEquals(0.87f, playbackParameters.speed, 0.001f) }
+
         device.pressHome()
         assertKeepsPlaying("im Hintergrund")
         device.openNotification()
@@ -135,6 +144,14 @@ class AppTest {
         var before = 0L
         waitUntil("Spielt $where") { before = currentPosition; isPlaying }
         waitUntil("Läuft $where weiter") { isPlaying && currentPosition > before + 1_000 }
+    }
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        repeat(40) {
+            if (condition()) return
+            Thread.sleep(250)
+        }
+        throw AssertionError(what)
     }
 
     private fun waitUntil(what: String, condition: MediaController.() -> Boolean) {
