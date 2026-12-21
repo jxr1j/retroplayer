@@ -23,6 +23,7 @@ make wma2.wma -c:a wmav2 -b:a 128k
 RATE=48000 make ac3.ac3 -c:a ac3 -b:a 192k
 RATE=48000 make eac3.eac3 -c:a eac3 -b:a 192k
 make wavpack.wv -c:a wavpack
+make wma1.wma -c:a wmav1 -b:a 128k
 # Zwei Hälften eines durchgehenden Tons: Zusammen müssen sie ohne ein fehlendes Sample klingen.
 for part in 1 2; do
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=2" \

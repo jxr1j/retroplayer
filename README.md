@@ -22,8 +22,8 @@ Audioplayer für Android mit eigenem Retro-Look. Kein Internet, keine Werbung, k
 Jedes dieser Formate spielt bei jedem Push auf einem Android-Emulator, und der Ton wird dabei gemessen:
 MP3, AAC (.aac, .m4a), ALAC, FLAC, OGG Vorbis, Opus, WAV (16 und 24 Bit), AIFF (16 und 24 Bit, AIFF-C), WMA 2, AC3, E-AC3.
 
-**Nicht abspielbar:** APE und WavPack. Die Decoder-Bibliothek NextLib enthält sie nicht. Solche Dateien zählt die App pro Ordner, spielt sie
-aber nicht. WMA Pro und WMA Lossless gehen ebenfalls nicht und werden mit einer Meldung übersprungen.
+**Nicht abspielbar:** APE und WavPack, weil die Decoder-Bibliothek NextLib sie nicht enthält. Solche Dateien zählt die
+App pro Ordner. Auch WMA 1, WMA Pro und WMA Lossless gehen nicht, sie werden mit einer Meldung übersprungen.
 
 ## Entwickeln
 - Tests: `./gradlew testDebugUnitTest`

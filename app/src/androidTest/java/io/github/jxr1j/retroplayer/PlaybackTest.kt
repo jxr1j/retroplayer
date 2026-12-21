@@ -203,6 +203,14 @@ class PlaybackTest {
         assertEquals(66_150, heard.frames)
     }
 
+    /** WMA 1 steht hier für alles, was sich öffnen, aber nicht entschlüsseln lässt, wie WMA Pro. */
+    @Test
+    fun fileWithoutDecoderIsSkippedInsteadOfPlayedSilently() {
+        val heard = play("wma1.wma", "flac.flac")
+        assertEquals(listOf("wma1"), heard.skipped)
+        assertEquals(66_150, heard.frames)
+    }
+
     private fun assertPlays(name: String, exact: Boolean = false) {
         val heard = play(name)
         assertNull("$name: ${heard.error?.errorCodeName} ${heard.error?.cause}", heard.error)
