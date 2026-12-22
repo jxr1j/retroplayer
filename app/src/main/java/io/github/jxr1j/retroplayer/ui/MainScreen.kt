@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jxr1j.retroplayer.App
 
-enum class Tab(val label: String) { QUEUE("LISTE"), FOLDERS("ORDNER"), TITLES("TITEL"), ALBUMS("ALBEN"), ARTISTS("INTERPRETEN"), PLAYLISTS("PLAYLISTS") }
+enum class Tab(val label: String) { QUEUE("LISTE"), FOLDERS("ORDNER"), TITLES("TITEL"), ALBUMS("ALBEN"), ARTISTS("INTERPRETEN"), PLAYLISTS("PLAYLISTS"), YOUTUBE("YOUTUBE") }
 
 /** Was die Knöpfe in der Titelleiste des Players mit der App selbst tun. */
 interface AppWindow {
@@ -95,7 +95,11 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
             AdvancedWindow(ui, settings, app.settings::update, player::exactPosition, player::say, advancedFold, { advancedFold = it })
         }
         Window(
-            if (tab == Tab.QUEUE) "YUAMP PLAYLIST" else "YUAMP BIBLIOTHEK",
+            when (tab) {
+                Tab.QUEUE -> "YUAMP PLAYLIST"
+                Tab.YOUTUBE -> "YUAMP DOWNLOAD"
+                else -> "YUAMP BIBLIOTHEK"
+            },
             if (listFold == Fold.ROLLED) Modifier else Modifier.weight(1f),
             bar = { FoldButtons("Liste", listFold, { listFold = it }) { if (tab == Tab.QUEUE) listFold = Fold.ROLLED else tab = Tab.QUEUE } },
             content = if (listFold == Fold.ROLLED) null else ({

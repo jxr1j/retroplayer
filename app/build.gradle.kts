@@ -57,6 +57,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Die YouTube-Bibliothek nutzt Java-Funktionen, die erst Android 13 kennt.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     testOptions {
@@ -84,8 +86,11 @@ kotlin {
 dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.inspector)
+    implementation(libs.media3.muxer)
     implementation(libs.media3.session)
     implementation(libs.nextlib.media3ext)
+    implementation(libs.newpipe.extractor)
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -102,6 +107,7 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.coroutines.test)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.media3.test.utils)
 

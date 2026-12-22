@@ -44,6 +44,8 @@ data class Settings(
     val loop: Loop? = null,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    /** Ordner für Downloads. Ohne ihn fragt die App beim ersten Download. */
+    val downloadFolder: String? = null,
 ) {
     fun playbackParameters(): PlaybackParameters {
         val rate = speed / 100f

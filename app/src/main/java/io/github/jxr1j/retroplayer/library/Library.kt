@@ -3,6 +3,7 @@ package io.github.jxr1j.retroplayer.library
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import io.github.jxr1j.retroplayer.JsonFile
 import java.io.File
 import java.io.IOException
@@ -65,14 +66,38 @@ class Library(
     }
 
     fun add(treeUri: Uri) {
-        // Ohne diesen Aufruf wäre der Zugriff nach dem nächsten Neustart weg.
-        resolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        keepAccess(treeUri)
         val key = treeUri.toString()
         mutableState.update { current ->
             if (current.folders.any { it.treeUri == key }) current
             else current.copy(folders = current.folders + MusicFolder(key, fallbackName(treeUri)))
         }
         rescan(listOf(key))
+    }
+
+    /** Der eingelesene Ordner, in dem [treeUri] liegt. Das kann auch der Ordner selbst sein. */
+    fun containing(treeUri: Uri): MusicFolder? = state.value.folders.find { folder ->
+        val known = Uri.parse(folder.treeUri)
+        val inner = DocumentsContract.getTreeDocumentId(treeUri)
+        val outer = DocumentsContract.getTreeDocumentId(known)
+        known.authority == treeUri.authority && (inner == outer || inner.startsWith("$outer/"))
+    }
+
+    /** Macht [treeUri] zum Speicherort für Downloads, samt Schreibzugriff. Die Titel daraus erscheinen in der Bibliothek. */
+    fun addForSaving(treeUri: Uri) {
+        // Ein Unterordner eines gewählten Ordners wird schon eingelesen, sonst stünde jeder Titel zweimal da.
+        if (containing(treeUri) == null) add(treeUri) else keepAccess(treeUri)
+    }
+
+    fun canSaveTo(treeUri: Uri): Boolean =
+        resolver.persistedUriPermissions.any { it.uri == treeUri && it.isWritePermission } && containing(treeUri) != null
+
+    /** Sichert den Zugriff dauerhaft. Ohne das wäre er nach dem nächsten Neustart weg. */
+    private fun keepAccess(treeUri: Uri) = try {
+        resolver.takePersistableUriPermission(treeUri, READ_WRITE)
+    } catch (_: SecurityException) {
+        // Manche Anbieter erlauben nur das Lesen. Zum Abspielen genügt das.
+        resolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     fun remove(folder: MusicFolder) {
@@ -83,7 +108,7 @@ class Library(
             )
         }
         try {
-            resolver.releasePersistableUriPermission(Uri.parse(folder.treeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            resolver.releasePersistableUriPermission(Uri.parse(folder.treeUri), READ_WRITE)
         } catch (_: SecurityException) {
             // Der Zugriff war schon weg, etwa weil der Ordner gelöscht wurde.
         }
@@ -91,6 +116,8 @@ class Library(
     }
 
     fun rescanAll() = rescan(state.value.folders.map { it.treeUri })
+
+    fun rescan(folder: MusicFolder) = rescan(listOf(folder.treeUri))
 
     private fun rescan(keys: List<String>) {
         mutableState.update { it.copy(scanning = it.scanning + keys) }
@@ -155,6 +182,8 @@ class Library(
         treeUri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.ifEmpty { null } ?: "Ordner"
 
     private companion object {
+        const val READ_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
         const val TAG_READERS = 4
 
         /** So viele Titel erscheinen jeweils miteinander, damit die Ansichten nicht für jeden einzeln neu aufgebaut werden. */

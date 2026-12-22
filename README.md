@@ -1,6 +1,7 @@
 # Yuamp
 
-Audioplayer für Android in drei dunklen Fenstern: Player, Equalizer und Playlist. Kein Internet, keine Werbung, kein Tracking.
+Audioplayer für Android in drei dunklen Fenstern: Player, Equalizer und Playlist. Keine Werbung, kein Tracking.
+Ins Internet geht die App nur, wenn du bei YouTube suchst oder von dort etwas herunterlädst.
 
 **Herunterladen:** die neuste APK unter [Releases](https://github.com/jxr1j/retroplayer/releases/latest)
 (64-Bit-Geräte ab Android 8, entwickelt für das Galaxy A54).
@@ -14,6 +15,8 @@ Audioplayer für Android in drei dunklen Fenstern: Player, Equalizer und Playlis
   («Als nächstes spielen», «Zu Playlist hinzufügen» usw.).
 - **Liste:** die Warteschlange mit Spielzeiten. Einen Titel gedrückt halten und ziehen sortiert um.
   **ADD** fügt hinzu, **SEL** wählt Titel aus, **REM** entfernt sie, **MISC** speichert die Liste als Playlist.
+- **YouTube:** Titel oder Interpret suchen, unter **LIEDER** (YouTube Music) oder **VIDEOS**. **DOWNLOAD** speichert den
+  Ton als M4A in dem Ordner, den du beim ersten Mal wählst. Er läuft im Hintergrund weiter, danach steht der Titel in der Bibliothek.
 - **Regler:** oben die Stelle im Titel, darunter links die Lautstärke des Handys und rechts das Tempo.
 - **Tempo:** 0.25× bis 3.00×. Zahl antippen, um sie einzugeben. Doppeltipp auf Regler oder Zahl setzt auf 1.00× zurück.
 - **⏏** öffnet die Ordnerauswahl. **REPEAT** wechselt zwischen aus, ganze Liste und einem Titel (REPEAT 1).
@@ -31,6 +34,14 @@ MP3, AAC (.aac, .m4a), ALAC, FLAC, OGG Vorbis, Opus, WAV (16 und 24 Bit), AIFF (
 **Nicht abspielbar:** APE und WavPack, weil die Decoder-Bibliothek NextLib sie nicht enthält. Solche Dateien zählt die
 App pro Ordner. Auch WMA 1, WMA Pro und WMA Lossless gehen nicht, sie werden mit einer Meldung übersprungen.
 
+## YouTube
+Suche und Download nutzen die Bibliothek [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), mit der auch
+NewPipe arbeitet. Stellt YouTube etwas um, geht beides nicht mehr, bis `newpipeExtractor` in `gradle/libs.versions.toml` auf
+eine neuere Version zeigt. Der Player ist davon nicht betroffen. Bei jedem Push probiert GitHub Suche und Download mit dem
+echten YouTube aus und schreibt das Ergebnis als Hinweis in den Lauf. YouTube weist die Server von GitHub aber oft ab.
+
+Die Nutzungsbedingungen von YouTube erlauben Downloads nicht. Ob eine private Kopie zulässig ist, hängt vom Land und vom Inhalt ab.
+
 ## Entwickeln
 - Tests: `./gradlew testDebugUnitTest`
 - Formate und Bedienung auf einem Emulator prüfen: `./gradlew connectedDebugAndroidTest`
@@ -38,5 +49,6 @@ App pro Ordner. Auch WMA 1, WMA Pro und WMA Lossless gehen nicht, sie werden mit
 - Signaturschlüssel einrichten: [docs/SIGNIERUNG.md](docs/SIGNIERUNG.md)
 
 ## Lizenz
-GPL-3.0, vorgegeben durch die Decoder-Bibliothek [NextLib](https://github.com/anilbeesetti/nextlib).
+GPL-3.0, vorgegeben durch die Decoder-Bibliothek [NextLib](https://github.com/anilbeesetti/nextlib) und durch
+[NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor).
 Die Schrift Inter steht unter der [SIL Open Font License](docs/lizenzen).

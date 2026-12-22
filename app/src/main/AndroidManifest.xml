@@ -6,8 +6,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- Diese App geht nie ins Netz und nimmt nie auf, auch wenn eine Bibliothek es möchte. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Nur für Suche und Download bei YouTube, siehe download/Http.kt. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!-- Das braucht die App nie, auch wenn eine Bibliothek es möchte. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
 
@@ -51,6 +54,12 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- Hält die App wach, solange ein Download läuft. -->
+        <service
+            android:name=".download.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Lässt die Kopfhörertaste die Wiedergabe fortsetzen, auch wenn die App beendet ist. -->
         <receiver

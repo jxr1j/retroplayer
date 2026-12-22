@@ -9,7 +9,7 @@ tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
 
 permissions=$("$tools/aapt2" dump permissions "$apk")
 echo "$permissions"
-for forbidden in INTERNET ACCESS_NETWORK_STATE RECORD_AUDIO; do
+for forbidden in ACCESS_NETWORK_STATE RECORD_AUDIO; do
   if grep -q "android.permission.$forbidden'" <<< "$permissions"; then
     echo "Unerwünschte Berechtigung in der APK: $forbidden" >&2
     exit 1

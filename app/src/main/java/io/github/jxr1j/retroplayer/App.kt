@@ -1,11 +1,21 @@
 package io.github.jxr1j.retroplayer
 
 import android.app.Application
+import androidx.annotation.VisibleForTesting
+import io.github.jxr1j.retroplayer.download.DownloadService
+import io.github.jxr1j.retroplayer.download.Downloads
+import io.github.jxr1j.retroplayer.download.Http
+import io.github.jxr1j.retroplayer.download.MusicSource
+import io.github.jxr1j.retroplayer.download.SaveFolder
+import io.github.jxr1j.retroplayer.download.SongFile
+import io.github.jxr1j.retroplayer.download.YouTube
+import io.github.jxr1j.retroplayer.download.YouTubeSearch
 import io.github.jxr1j.retroplayer.library.Library
 import io.github.jxr1j.retroplayer.library.Playlists
 import io.github.jxr1j.retroplayer.library.TagReader
 import io.github.jxr1j.retroplayer.playback.SettingsStore
 import io.github.jxr1j.retroplayer.playback.SpectrumTap
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +28,19 @@ class App : Application() {
     val library by lazy { Library(contentResolver, filesDir, scope, readTags = TagReader(this)::read) }
     val playlists by lazy { Playlists(filesDir, scope) }
     val settings by lazy { SettingsStore(filesDir, scope) }
+
+    // Tests setzen hier etwas ein, das ohne Netz auskommt.
+    @VisibleForTesting var http = Http()
+    @VisibleForTesting var musicSource: MusicSource = YouTube(http)
+    val youTubeSearch by lazy { YouTubeSearch(scope, musicSource) }
+    val saveFolder by lazy { SaveFolder(contentResolver, library, settings) }
+    val downloads by lazy {
+        Downloads(
+            scope, musicSource, http, File(cacheDir, "download"),
+            write = { source, target, hit -> SongFile.write(this, source, target, hit.title, hit.artist) },
+            save = saveFolder::save, onStart = { DownloadService.start(this) }, onSaved = saveFolder::refreshLibrary,
+        )
+    }
 
     /** Der Ton, den das Spektrum anzeigt. Der Dienst schreibt hinein, die Oberfläche liest. */
     val spectrum = SpectrumTap()

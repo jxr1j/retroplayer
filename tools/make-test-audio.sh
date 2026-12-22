@@ -31,3 +31,10 @@ for part in 1 2; do
     -c:a libmp3lame -b:a 128k "gapless-$part.mp3"
 done
 cp aiff16.aiff aiff24.aif aiff-sowt.aifc ../../test/resources/
+
+# So liefert YouTube seine Audiospuren: M4A in Stücken und Opus in WebM.
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=440:duration=6:sample_rate=44100" -ac 2 -c:a aac -b:a 48k \
+  -movflags +dash+global_sidx+default_base_moof -frag_duration 2000000 youtube.m4a
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=440:duration=6:sample_rate=48000" -ac 2 -c:a libopus -b:a 32k youtube.webm
+cp youtube.m4a ../../test/resources/
+mv youtube.webm ../../test/resources/

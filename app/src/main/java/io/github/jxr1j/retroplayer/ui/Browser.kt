@@ -85,6 +85,7 @@ fun Browser(app: App, player: PlayerViewModel, ui: PlayerUi, tab: Tab, onTab: (T
                 Tab.ALBUMS -> GroupTab(index.albums, library, "Album suchen", Symbol.DISC, ui, actions, "Keine Alben gefunden. Sie stammen aus den Angaben in den Dateien.") { it.title }
                 Tab.ARTISTS -> GroupTab(index.artists, library, "Interpret suchen", Symbol.PERSON, ui, actions, "Keine Interpreten gefunden. Sie stammen aus den Angaben in den Dateien.") { listOfNotNull(it.album, it.title).joinToString(" — ") }
                 Tab.PLAYLISTS -> PlaylistTab(app, playlists, ui, actions)
+                Tab.YOUTUBE -> YouTubeTab(app, player)
             }
         }
     }

@@ -116,7 +116,9 @@ jobs:
           disable-animations: true
           # Der übliche Treiber «swiftshader_indirect» reisst bei den Farbverläufen der Regler den ganzen Emulator mit.
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash -o pipefail -c './gradlew connectedDebugAndroidTest --console=plain 2>&1 | tee "$RUNNER_TEMP/emulator.log"'
+          script: |
+            bash -o pipefail -c './gradlew connectedDebugAndroidTest --console=plain 2>&1 | tee "$RUNNER_TEMP/emulator.log"'
+            tools/check-youtube.sh
 
       - name: Testergebnisse anzeigen
         if: always()

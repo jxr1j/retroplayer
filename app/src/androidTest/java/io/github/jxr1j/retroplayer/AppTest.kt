@@ -22,7 +22,14 @@ import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import io.github.jxr1j.retroplayer.download.Hit
+import io.github.jxr1j.retroplayer.download.HitPage
+import io.github.jxr1j.retroplayer.download.Http
+import io.github.jxr1j.retroplayer.download.MusicSource
+import io.github.jxr1j.retroplayer.download.SearchKind
 import io.github.jxr1j.retroplayer.playback.PlaybackService
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
@@ -109,6 +116,52 @@ class AppTest {
         device.pressBack()
         assertKeepsPlaying("nach Zurück")
         withController { stop(); clearMediaItems() }
+
+        assertDownloadLandsInLibrary()
+    }
+
+    /** Suchen, Ordner wählen, laden und abspielen. Nur YouTube selbst ist dabei ersetzt. */
+    private fun assertDownloadLandsInLibrary() {
+        val hit = Hit("https://beispiel/1", "Süsser Föhn", "Zoë & Çelik", "Zoë & Çelik", 6_000)
+        val own = app.applicationContext as App
+        own.http = Http { url -> SongConnection(url, asset("youtube.m4a")) }
+        own.musicSource = object : MusicSource {
+            override fun search(text: String, kind: SearchKind) = HitPage(listOf(hit).filter { text == "föhn" }, null)
+            override fun audioUrl(hit: Hit) = "https://beispiel/ton"
+        }
+        app.startActivity(app.packageManager.getLaunchIntentForPackage(app.packageName)!!)
+        find(By.text("YOUTUBE")).click()
+        find(By.clazz("android.widget.EditText")).text = "föhn"
+        find(By.desc("Suchen")).click()
+        find(By.text("DOWNLOAD")).click()
+        find(By.pkg(app.packageName).text("ORDNER WÄHLEN")).click()
+        // Die Dateiauswahl öffnet sich im schon gewählten Ordner «Blechtest».
+        find(By.res("android:id/button1").enabled(true).pkg(DOCUMENTS)).click()
+        find(By.res("android:id/button1").enabled(true).pkg(DOCUMENTS).text(java.util.regex.Pattern.compile("(?i)allow|zulassen"))).click()
+
+        val play = find(By.pkg(app.packageName).text("ABSPIELEN"))
+        val folders = own.library.state
+        waitFor("Der Titel erscheint in der Bibliothek") { folders.value.folders.single().tracks.any { it.tags?.title == hit.title } }
+        val track = folders.value.folders.single().tracks.single { it.tags?.title == hit.title }
+        assertTrue(track.name, track.name.startsWith("Zoë & Çelik - Süsser Föhn") && track.name.endsWith(".m4a") && track.name.count { it == '.' } == 1)
+        assertEquals("Blechtest", folders.value.folders.single().name)
+        assertEquals(hit.artist, track.tags?.artist)
+        assertEquals(6_037.0, track.tags?.durationMs?.toDouble() ?: 0.0, 60.0)
+
+        play.click()
+        waitUntil("Der geladene Titel spielt") { isPlaying && currentMediaItem?.mediaId == track.uri }
+        withController { stop(); clearMediaItems() }
+    }
+
+    /** Antwortet wie YouTube auf Anfragen nach einem Stück. */
+    private class SongConnection(url: String, private val song: ByteArray) : HttpURLConnection(URL(url)) {
+        private val from get() = getRequestProperty("Range").removePrefix("bytes=").substringBefore('-').toInt()
+        override fun connect() = Unit
+        override fun disconnect() = Unit
+        override fun usingProxy() = false
+        override fun getResponseCode() = HTTP_PARTIAL
+        override fun getHeaderField(name: String?) = "bytes $from-${song.lastIndex}/${song.size}".takeIf { name == "Content-Range" }
+        override fun getInputStream() = song.inputStream(from, song.size - from)
     }
 
     @Test

@@ -8,13 +8,16 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -27,6 +30,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.jxr1j.retroplayer.App
 import io.github.jxr1j.retroplayer.MainActivity
+import io.github.jxr1j.retroplayer.download.Download
+import io.github.jxr1j.retroplayer.download.DownloadState
+import io.github.jxr1j.retroplayer.download.Hit
+import io.github.jxr1j.retroplayer.download.HitPage
+import io.github.jxr1j.retroplayer.download.MusicSource
+import io.github.jxr1j.retroplayer.download.RejectedException
+import io.github.jxr1j.retroplayer.download.SearchKind
 import io.github.jxr1j.retroplayer.library.MusicFolder
 import io.github.jxr1j.retroplayer.library.Tags
 import io.github.jxr1j.retroplayer.library.Track
@@ -38,6 +48,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.random.Random
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -294,6 +305,69 @@ class MainScreenTest {
         compose.onNodeWithText("LÖSCHEN").performClick()
         compose.waitForIdle()
         assertTrue(app.playlists.all.value.isEmpty())
+    }
+
+    private val hits = listOf(
+        Hit("https://y/1", "Aufbruch vor Sonnenaufgang", "Föhnsturm", "Föhnsturm", 215_000),
+        Hit("https://y/2", "Seilschaft", "Föhnsturm", "Föhnsturm", 187_000),
+        Hit("https://y/3", "Der lange Weg zurück ins Tal bei Nebel und Regen", "Föhnsturm", "Föhnsturm", 402_000),
+        Hit("https://y/4", "Gletschermilch (Live am Bergfest)", "Föhnsturm", "Bergfest TV", 3_914_000),
+        Hit("https://y/5", "Hinterhof", "Kassette 90", "Kassette 90", 198_000),
+        Hit("https://y/6", "Telefonzelle", "Kassette 90", "Kassette 90", 0),
+    )
+
+    @Test fun `YouTube suchen Ordner wählen und herunterladen`() {
+        val asked = mutableListOf<String>()
+        app.musicSource = object : MusicSource {
+            override fun search(text: String, kind: SearchKind): HitPage {
+                asked += "$text $kind"
+                return HitPage(hits) { throw java.net.UnknownHostException() }
+            }
+            override fun audioUrl(hit: Hit): String = throw RejectedException(403)
+        }
+        fun await(text: String) = compose.waitUntil(5_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+        tab("YouTube")
+        picture("15-youtube-leer")
+        assertTrue(asked.isEmpty())
+        compose.onNode(hasSetTextAction()).performTextReplacement("föhnsturm")
+        assertTrue("Beim Tippen darf nichts ins Netz gehen", asked.isEmpty())
+        tap("Suchen")
+        await("FÖHNSTURM — SEILSCHAFT")
+        assertEquals(listOf("föhnsturm SONGS"), asked)
+
+        // Beim ersten Download fragt die App nach dem Ordner und beginnt danach von selbst.
+        tap("Seilschaft herunterladen")
+        picture("16-youtube-ordner")
+        assertTrue(app.downloads.all.value.isEmpty())
+        compose.onNodeWithText("ORDNER WÄHLEN").performClick()
+        compose.waitForIdle()
+        scenario.onActivity { activity ->
+            val request = shadowOf(activity).nextStartedActivityForResult
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, request.intent.action)
+            shadowOf(activity).receiveResult(request.intent, android.app.Activity.RESULT_OK, Intent().setData(Uri.parse(tree)))
+        }
+        await("NOCHMAL")
+        assertEquals(tree, app.settings.state.value.downloadFolder)
+        compose.onNodeWithText("SPEICHERT IN: MUSIC").assertIsDisplayed()
+        assertEquals("io.github.jxr1j.retroplayer.download.DownloadService", shadowOf(app).nextStartedService.component?.className)
+
+        val states = listOf(DownloadState.Done("content://neu"), DownloadState.Loading(42), DownloadState.Waiting)
+        app.downloads.mutableAll.update { all -> all + hits.filterIndexed { i, _ -> i != 1 }.zip(states).associate { (hit, state) -> hit.url to Download(hit, state) } }
+        compose.onNodeWithText("42 %").assertIsDisplayed()
+        picture("17-youtube-treffer")
+        tap("Liste vergrössern")
+        picture("18-youtube-gross")
+
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("WEITERE TREFFER"))
+        compose.onNodeWithText("WEITERE TREFFER").performClick()
+        await("Keine Verbindung zu YouTube. Bist du online?")
+        assertEquals(hits, app.youTubeSearch.state.value.hits)
+        tap("Seilschaft nochmals versuchen")
+
+        // «Videos» sucht dasselbe noch einmal.
+        compose.onNodeWithText("VIDEOS").performClick()
+        compose.waitUntil(5_000) { asked.size == 2 }
+        assertEquals("föhnsturm VIDEOS", asked.last())
     }
 
     @Test fun `die Fenster lassen sich einklappen vergrössern und schliessen`() {
