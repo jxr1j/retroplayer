@@ -24,6 +24,7 @@ object PlayerFactory {
             )
             .setHandleAudioBecomingNoisy(true) // Pause, wenn der Kopfhörer abgezogen wird.
             .setWakeMode(C.WAKE_MODE_LOCAL)
+            .setDeviceVolumeControlEnabled(true) // Der Lautstärkeregler stellt dieselbe Lautstärke wie die Tasten am Handy.
             .build()
 
     /** Nur Audio. Zuerst der Decoder des Handys, FFmpeg für alles, was dieser nicht kann. */

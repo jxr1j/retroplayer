@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicText
@@ -31,12 +31,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -63,7 +67,7 @@ import io.github.jxr1j.retroplayer.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Farben und Schriften: ein mattschwarzes Gehäuse, eine grün leuchtende Anzeige und bernsteinfarbene Lämpchen. */
+/** Farben und Schriften: ein mattschwarzes Gehäuse, silberne Tasten, goldene Zierlinien und eine grün leuchtende Anzeige. */
 object Retro {
     // Matt heisst: fast kein Verlauf und nur schmale, gedämpfte Kanten.
     val face = Color(0xFF151515)
@@ -73,22 +77,41 @@ object Retro {
     val dark = Color(0xFF000000)
     val groove = Color(0xFF0C0C0C)
 
-    val label = Color(0xFFC4CAD0)
+    val keyTop = Color(0xFFD3DAE0)
+    val keyBottom = Color(0xFFAAB4BD)
+    val keyPressed = Color(0xFF8D98A2)
+    val keyLight = Color(0xFFF3F6F9)
+    val keyDark = Color(0xFF56606A)
+    val ink = Color(0xFF1D2329)
+
+    val goldLight = Color(0xFFF7E8B5)
+    val gold = Color(0xFFCBA757)
+    val goldDark = Color(0xFF6B5120)
+
+    val label = Color(0xFFE4E7EA)
     val labelDim = Color(0xFF8D959D)
 
-    val well = Color(0xFF0A0A0A)
-    val wellSelected = Color(0xFF1A2A20)
-    val listText = Color(0xFFDDE1E4)
-    val listDim = Color(0xFF8F989F)
+    val well = Color(0xFF000000)
+    val listText = Color(0xFF1EE234)
+    val listDim = Color(0xFF14A026)
+    val listCurrent = Color(0xFFFFFFFF)
 
-    val lcd = Color(0xFF07130B)
-    val lcdGhost = Color(0xFF0E2416)
-    val lcdDim = Color(0xFF2FB45A)
-    val lcdGlow = Color(0xFF5CFF8A)
+    val lcd = Color(0xFF020402)
+    val lcdGhost = Color(0xFF0B1D0E)
+    val lcdDim = Color(0xFF14A026)
+    val lcdGlow = Color(0xFF1FF23A)
 
-    val ledOn = Color(0xFFFFB52E)
-    val ledOff = Color(0xFF4A3A1C)
+    val ledOn = Color(0xFF16E334)
+    val ledOff = Color(0xFF1D4A25)
+    val amber = Color(0xFFFFC23D)
     val warning = Color(0xFFFF9A7A)
+
+    private val cool = Color(0xFF2FB52A)
+    private val warm = Color(0xFFE6CF1F)
+    private val hot = Color(0xFFF0701A)
+
+    /** Von Grün über Gelb bis Orange, für Regler und Spektrum. [level] läuft von 0 bis 1. */
+    fun heat(level: Float): Color = if (level < 0.5f) lerp(cool, warm, level * 2) else lerp(warm, hot, level * 2 - 1)
 
     val button = FontFamily(Font(R.font.barlow_medium))
     val small = FontFamily(Font(R.font.silkscreen))
@@ -107,7 +130,7 @@ fun Label(
 
 /** Glatte Schrift auf Knöpfen. Wie [Label] wächst sie nicht mit, ausser bei Texten mit Platz ([fixed] = false). */
 @Composable
-fun ButtonText(text: String, modifier: Modifier = Modifier, color: Color = Retro.label, size: TextUnit = 13.sp, fixed: Boolean = true) = BasicText(
+fun ButtonText(text: String, modifier: Modifier = Modifier, color: Color = Retro.ink, size: TextUnit = 13.sp, fixed: Boolean = true) = BasicText(
     text, modifier, TextStyle(color = color, fontFamily = Retro.button, fontSize = if (fixed) size.unscaled() else size, letterSpacing = 0.03.em),
     maxLines = 1, overflow = TextOverflow.Ellipsis,
 )
@@ -136,18 +159,68 @@ fun DrawScope.drawBevel(raised: Boolean, face: Color?, edge: Dp, area: Size = si
         val colors = if (raised) listOf(Retro.faceTop, Retro.faceBottom) else listOf(Retro.faceBottom, Retro.face)
         drawRect(Brush.verticalGradient(colors, endY = area.height), size = area)
     }
-    val topLeft = Path().apply {
+    drawEdges(if (raised) Retro.light else Retro.dark, if (raised) Retro.dark else Retro.light.copy(alpha = 0.55f), w, area)
+}
+
+private fun DrawScope.drawEdges(topLeft: Color, bottomRight: Color, w: Float, area: Size) {
+    val upper = Path().apply {
         moveTo(0f, 0f); lineTo(area.width, 0f); lineTo(area.width - w, w); lineTo(w, w); lineTo(w, area.height - w); lineTo(0f, area.height); close()
     }
-    val bottomRight = Path().apply {
+    val lower = Path().apply {
         moveTo(area.width, area.height); lineTo(0f, area.height); lineTo(w, area.height - w)
         lineTo(area.width - w, area.height - w); lineTo(area.width - w, w); lineTo(area.width, 0f); close()
     }
-    drawPath(topLeft, if (raised) Retro.light else Retro.dark)
-    drawPath(bottomRight, if (raised) Retro.dark else Retro.light.copy(alpha = 0.55f))
+    drawPath(upper, topLeft)
+    drawPath(lower, bottomRight)
 }
 
-/** Ein Metallknopf, der beim Drücken einsinkt. [active] lässt ihn eingerastet erscheinen. */
+/** Eine silberne Taste mit dunklem Rand. */
+private fun DrawScope.drawKey(pressed: Boolean, area: Size = size, edge: Dp = 1.5.dp) {
+    val rim = 1.dp.toPx()
+    drawRect(Retro.dark, size = area)
+    translate(rim, rim) {
+        val inner = Size(area.width - 2 * rim, area.height - 2 * rim)
+        drawRect(if (pressed) SolidColor(Retro.keyPressed) else Brush.verticalGradient(listOf(Retro.keyTop, Retro.keyBottom), endY = inner.height), size = inner)
+        drawEdges(if (pressed) Retro.keyDark else Retro.keyLight, if (pressed) Retro.keyTop else Retro.keyDark, edge.toPx(), inner)
+    }
+}
+
+/** Der goldene Griff des Positionsreglers. */
+fun DrawScope.drawGold(area: Size) {
+    val rim = 1.dp.toPx()
+    drawRect(Retro.dark, size = area)
+    translate(rim, rim) {
+        val inner = Size(area.width - 2 * rim, area.height - 2 * rim)
+        drawRect(Brush.verticalGradient(listOf(Retro.goldLight, Retro.gold), endY = inner.height), size = inner)
+        drawEdges(Retro.goldLight, Retro.goldDark, 1.5.dp.toPx(), inner)
+        val line = 1.5.dp.toPx()
+        drawRect(Retro.goldDark, Offset(inner.width * 0.15f, inner.height / 2 - line), Size(inner.width * 0.7f, line))
+        drawRect(Color.White.copy(alpha = 0.7f), Offset(inner.width * 0.15f, inner.height / 2), Size(inner.width * 0.7f, line))
+    }
+}
+
+/** Goldene Doppellinie neben einem Titel. */
+@Composable
+fun GoldLines(modifier: Modifier = Modifier) = Box(
+    modifier.height(8.dp).drawBehind {
+        val line = 3.dp.toPx()
+        for (top in listOf(0f, size.height - line)) {
+            drawRect(Brush.verticalGradient(listOf(Retro.goldLight, Retro.gold, Retro.goldDark), top, top + line), Offset(0f, top), Size(size.width, line))
+        }
+    },
+)
+
+/** Titelleiste eines Abschnitts. */
+@Composable
+fun TitleBar(text: String, modifier: Modifier = Modifier) = Row(
+    modifier.fillMaxWidth().height(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    GoldLines(Modifier.weight(1f))
+    Label(text)
+    GoldLines(Modifier.weight(1f))
+}
+
+/** Eine Taste, die beim Drücken einsinkt. [active] lässt sie eingerastet erscheinen, [lamp] zeigt ein Lämpchen in der Ecke. */
 @Composable
 fun MetalButton(
     onClick: () -> Unit,
@@ -155,6 +228,7 @@ fun MetalButton(
     description: String? = null,
     enabled: Boolean = true,
     active: Boolean = false,
+    lamp: Boolean? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -162,19 +236,25 @@ fun MetalButton(
     val down = pressed || active
     Box(
         modifier
-            .bevel(raised = !down)
+            .alpha(if (enabled) 1f else 0.45f)
+            .drawBehind {
+                drawKey(down)
+                if (lamp != null) drawLamp(lamp, Offset(5.dp.toPx(), 5.dp.toPx() + if (down) 1.dp.toPx() else 0f))
+            }
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { if (description != null) contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.offset(y = if (down) 1.dp else 0.dp).alpha(if (enabled) 1f else 0.35f), Alignment.Center, content = content)
+        Box(Modifier.offset(y = if (down) 1.dp else 0.dp), Alignment.Center, content = content)
     }
 }
 
 @Composable
-fun TextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, size: TextUnit = 13.sp) =
-    MetalButton(onClick, modifier, enabled = enabled, active = active) {
-        ButtonText(text.uppercase(), Modifier.padding(horizontal = 4.dp), if (active) Retro.ledOn else Retro.label, size)
+fun TextButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, lamp: Boolean? = null, size: TextUnit = 13.sp,
+) =
+    MetalButton(onClick, modifier, enabled = enabled, active = active, lamp = lamp) {
+        ButtonText(text.uppercase(), Modifier.padding(horizontal = 4.dp), size = size)
     }
 
 /** Knopf für − und +. Gedrückt halten wiederholt den Schritt. */
@@ -185,7 +265,7 @@ fun StepButton(symbol: String, description: String, onStep: () -> Unit, modifier
     var pressed by remember { mutableStateOf(false) }
     Box(
         modifier
-            .bevel(raised = !pressed)
+            .drawBehind { drawKey(pressed) }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown()
@@ -212,16 +292,18 @@ fun StepButton(symbol: String, description: String, onStep: () -> Unit, modifier
     ) { ButtonText(symbol, Modifier.offset(y = if (pressed) 1.dp else 0.dp), size = 26.sp) }
 }
 
-/** Kleines Lämpchen. */
+/** Kleines grünes Lämpchen, wie es in der Ecke einer Taste sitzt. */
+private fun DrawScope.drawLamp(on: Boolean, at: Offset) {
+    val width = 7.dp.toPx()
+    val height = 5.dp.toPx()
+    val rim = 1.dp.toPx()
+    drawRect(Retro.keyDark, at - Offset(rim, rim), Size(width + 2 * rim, height + 2 * rim))
+    drawRect(if (on) Retro.ledOn else Retro.ledOff, at, Size(width, height))
+    if (on) drawRect(Color.White.copy(alpha = 0.65f), at, Size(width / 2, height / 2))
+}
+
 @Composable
-fun Led(on: Boolean, modifier: Modifier = Modifier) = Box(
-    modifier.size(8.dp).drawBehind {
-        if (on) drawCircle(Brush.radialGradient(listOf(Retro.ledOn.copy(alpha = 0.55f), Color.Transparent), radius = size.width * 1.4f), size.width * 1.4f)
-        drawRect(Retro.dark, Offset(-1.dp.toPx(), -1.dp.toPx()), Size(size.width + 2.dp.toPx(), size.height + 2.dp.toPx()))
-        drawRect(if (on) Retro.ledOn else Retro.ledOff)
-        if (on) drawRect(Color.White.copy(alpha = 0.6f), size = Size(size.width / 2, size.height / 2))
-    },
-)
+fun Led(on: Boolean, modifier: Modifier = Modifier) = Box(modifier.width(7.dp).height(5.dp).drawBehind { drawLamp(on, Offset.Zero) })
 
 /** Kippschalter mit Lämpchen, z. B. für ADV. */
 @Composable
@@ -236,14 +318,14 @@ fun ToggleSwitch(label: String, on: Boolean, onChange: (Boolean) -> Unit, modifi
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Led(on)
-    Label(label.uppercase(), color = if (on) Retro.ledOn else Retro.label, size = 12.sp)
+    Label(label.uppercase(), size = 12.sp)
     Box(
         Modifier.width(44.dp).height(24.dp).drawBehind {
             drawBevel(raised = false, face = Retro.groove, edge = 2.dp)
             val lever = Size(size.width / 2, size.height - 4.dp.toPx())
             translate(left = if (on) size.width / 2 - 2.dp.toPx() else 2.dp.toPx(), top = 2.dp.toPx()) {
-                drawBevel(raised = true, face = null, edge = 2.dp, area = lever)
-                for (i in 0..2) drawRect(Retro.light, Offset(lever.width / 2 + (i - 1) * 4.dp.toPx() - 1, lever.height * 0.28f), Size(1.dp.toPx(), lever.height * 0.44f))
+                drawKey(pressed = false, lever)
+                for (i in 0..2) drawRect(Retro.keyDark, Offset(lever.width / 2 + (i - 1) * 4.dp.toPx() - 1, lever.height * 0.28f), Size(1.dp.toPx(), lever.height * 0.44f))
             }
         },
     )
@@ -253,6 +335,7 @@ fun ToggleSwitch(label: String, on: Boolean, onChange: (Boolean) -> Unit, modifi
  * Schieberegler in einer Rille. [value] läuft von 0 bis 1.
  *
  * Der Griff folgt der Bewegung des Fingers und springt beim Berühren nicht. So lassen sich feine Werte treffen.
+ * @param tint färbt die Rille. Ohne Farbe ist es der breite Regler mit goldenem Griff.
  * @param onTap springt zur angetippten Stelle, sofern gesetzt.
  */
 @Composable
@@ -263,11 +346,13 @@ fun MetalSlider(
     valueText: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    tint: Color? = null,
     marks: List<Float> = emptyList(),
     onFinished: () -> Unit = {},
     onTap: ((Float) -> Unit)? = null,
     onDoubleTap: (() -> Unit)? = null,
 ) {
+    val grip = if (tint == null) GOLD_GRIP else GRIP
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
     val finished by rememberUpdatedState(onFinished)
@@ -288,13 +373,13 @@ fun MetalSlider(
                             onDragCancel = { finished() },
                         ) { event, amount ->
                             event.consume()
-                            position += amount / (size.width - THUMB.toPx())
+                            position += amount / (size.width - grip.toPx())
                             change(position.coerceIn(0f, 1f))
                         }
                     }
                     .pointerInput(onDoubleTap != null) {
                         detectTapGestures(
-                            onTap = { at -> tap?.invoke(((at.x - THUMB.toPx() / 2) / (size.width - THUMB.toPx())).coerceIn(0f, 1f)) },
+                            onTap = { at -> tap?.invoke(((at.x - grip.toPx() / 2) / (size.width - grip.toPx())).coerceIn(0f, 1f)) },
                             onDoubleTap = if (doubleTap == null) null else { _ -> doubleTap?.invoke() },
                         )
                     },
@@ -306,25 +391,46 @@ fun MetalSlider(
                 if (enabled) setProgress { target -> change(target.coerceIn(0f, 1f)); finished(); true }
             }
             .drawBehind {
-                val thumb = THUMB.toPx()
-                val travel = size.width - thumb
+                val travel = size.width - grip.toPx()
+                val left = value.coerceIn(0f, 1f) * travel
                 val middle = size.height / 2
-                for (mark in marks) {
-                    val x = thumb / 2 + mark * travel
-                    drawRect(Retro.labelDim, Offset(x - 0.5.dp.toPx(), middle - 13.dp.toPx()), Size(1.dp.toPx(), 26.dp.toPx()))
-                }
-                translate(top = middle - 3.dp.toPx()) { drawBevel(raised = false, face = Retro.well, edge = 1.5.dp, area = Size(size.width, 6.dp.toPx())) }
-                val height = minOf(size.height, 26.dp.toPx())
-                translate(left = value.coerceIn(0f, 1f) * travel, top = middle - height / 2) {
-                    drawBevel(raised = true, face = null, edge = 2.dp, area = Size(thumb, height))
-                    drawRect(Retro.dark, Offset(thumb / 2 - 1.dp.toPx(), height * 0.25f), Size(1.dp.toPx(), height * 0.5f))
-                    drawRect(Retro.light, Offset(thumb / 2, height * 0.25f), Size(1.dp.toPx(), height * 0.5f))
+                if (tint == null) {
+                    val height = minOf(size.height, 20.dp.toPx())
+                    translate(top = middle - height / 2) { drawBevel(raised = false, face = Retro.groove, edge = 1.5.dp, area = Size(size.width, height)) }
+                    for (mark in marks) {
+                        drawRect(Retro.lcdGlow, Offset(grip.toPx() / 2 + mark * travel - 1.dp.toPx(), middle - height / 2), Size(2.dp.toPx(), height))
+                    }
+                    translate(left, middle - height / 2 + 1.dp.toPx()) { drawGold(Size(grip.toPx(), height - 2.dp.toPx())) }
+                } else {
+                    for (mark in marks) {
+                        drawRect(Retro.labelDim, Offset(grip.toPx() / 2 + mark * travel - 0.5.dp.toPx(), middle - 14.dp.toPx()), Size(1.dp.toPx(), 28.dp.toPx()))
+                    }
+                    drawColoredGroove(tint, Offset(0f, middle - 4.5.dp.toPx()), Size(size.width, 9.dp.toPx()))
+                    val height = minOf(size.height, 24.dp.toPx())
+                    translate(left, middle - height / 2) {
+                        drawKey(pressed = false, Size(grip.toPx(), height))
+                        for (i in -1..1) drawRect(Retro.keyDark, Offset(grip.toPx() / 2 + i * 4.dp.toPx() - 0.75.dp.toPx(), height * 0.28f), Size(1.5.dp.toPx(), height * 0.44f))
+                    }
                 }
             },
     )
 }
 
-private val THUMB = 22.dp
+/** Farbige Rille mit abgerundeten Enden, oben dunkler, als läge sie vertieft. */
+private fun DrawScope.drawColoredGroove(tint: Color, at: Offset, area: Size) {
+    val rim = 1.dp.toPx()
+    fun round(size: Size) = CornerRadius(size.minDimension / 2)
+    drawRoundRect(Retro.light, at + Offset(0f, rim), area, round(area))
+    drawRoundRect(Retro.dark, at, area, round(area))
+    val inner = Size(area.width - 2 * rim, area.height - 2 * rim)
+    drawRoundRect(tint, at + Offset(rim, rim), inner, round(inner))
+    val across = area.height > area.width
+    val shade = Size(if (across) inner.width / 3 else inner.width, if (across) inner.height else inner.height / 3)
+    drawRoundRect(Color.Black.copy(alpha = 0.28f), at + Offset(rim, rim), shade, round(shade))
+}
+
+private val GRIP = 24.dp
+private val GOLD_GRIP = 48.dp
 
 /** Senkrechter Regler für ein Equalizer-Band. [value] in Dezibel von −[range] bis +[range]. */
 @Composable
@@ -352,16 +458,19 @@ fun Fader(value: Int, range: Int, onChange: (Int) -> Unit, description: String, 
                 val thumb = FADER_THUMB.toPx()
                 val travel = size.height - thumb
                 val middle = size.width / 2
-                drawRect(Retro.labelDim, Offset(middle - 9.dp.toPx(), size.height / 2 - 0.5.dp.toPx()), Size(18.dp.toPx(), 1.dp.toPx()))
-                translate(left = middle - 2.5.dp.toPx()) { drawBevel(raised = false, face = Retro.well, edge = 1.dp, area = Size(5.dp.toPx(), size.height)) }
-                val y = (1 - (value + range) / (2f * range)) * travel
-                val width = minOf(size.width - 4.dp.toPx(), 24.dp.toPx())
-                translate(left = middle - width / 2, top = y) {
-                    drawBevel(raised = true, face = null, edge = 1.5.dp, area = Size(width, thumb))
-                    drawRect(if (value == 0) Retro.labelDim else Retro.ledOn, Offset(4.dp.toPx(), thumb / 2 - 0.75.dp.toPx()), Size(width - 8.dp.toPx(), 1.5.dp.toPx()))
+                val dash = Size(5.dp.toPx(), 1.5.dp.toPx())
+                for (at in listOf(0f, 0.5f, 1f)) {
+                    for (left in listOf(0f, size.width - dash.width)) drawRect(Retro.labelDim, Offset(left, thumb / 2 + at * travel - dash.height / 2), dash)
+                }
+                drawColoredGroove(Retro.heat((value + range) / (2f * range)), Offset(middle - 4.dp.toPx(), 0f), Size(8.dp.toPx(), size.height))
+                val width = minOf(size.width - 8.dp.toPx(), 20.dp.toPx())
+                translate(middle - width / 2, (1 - (value + range) / (2f * range)) * travel) {
+                    drawKey(pressed = false, Size(width, thumb))
+                    val hole = Size(7.dp.toPx(), 6.dp.toPx())
+                    drawRect(Retro.keyDark, Offset((width - hole.width) / 2, (thumb - hole.height) / 2), hole, style = Stroke(1.5.dp.toPx()))
                 }
             },
     )
 }
 
-private val FADER_THUMB = 14.dp
+val FADER_THUMB = 16.dp

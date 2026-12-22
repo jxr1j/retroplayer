@@ -95,7 +95,7 @@ class MainScreenTest {
         val player: PlayerViewModel by activity.viewModels()
         val queue = tracks.map(QueueEntry::of)
         player.mutableUi.value = PlayerUi(
-            queue[index].uri, queue[index].title, queue[index].artist, isPlaying, 215_000, 320_000, 44_100, 2, queue, index, true, Player.REPEAT_MODE_ALL,
+            queue[index].uri, queue[index].title, queue[index].artist, isPlaying, 215_000, 320_000, 44_100, 2, queue, index, true, Player.REPEAT_MODE_ALL, volume = 11, maxVolume = 15,
         )
     }
 
@@ -132,8 +132,8 @@ class MainScreenTest {
         tab("Liste")
         compose.mainClock.advanceTimeBy(300)
         val image = picture("12-spektrum")
-        // In der rechten Hälfte des Displays müssen Balken leuchten, viel heller als die ruhende Anzeige.
-        val bright = (560 until 1000 step 4).sumOf { x -> (240 until 370 step 4).count { y -> android.graphics.Color.green(image.getPixel(x, y)) > 150 } }
+        // Links unter der Zeit müssen Balken leuchten.
+        val bright = (50 until 400 step 4).sumOf { x -> (260 until 370 step 4).count { y -> android.graphics.Color.green(image.getPixel(x, y)) > 150 } }
         assertTrue("Leuchtende Punkte: $bright", bright > 200)
     }
 
@@ -150,7 +150,7 @@ class MainScreenTest {
         val handle = compose.onNodeWithTag("Griff $title", useUnmergedTree = true)
         handle.performTouchInput { down(center) }
         repeat(20) {
-            compose.onRoot().performTouchInput { moveBy(Offset(0f, rows * 1.05f * 54.dp.toPx() / 20)) }
+            compose.onRoot().performTouchInput { moveBy(Offset(0f, rows * 1.05f * TRACK_ROW.toPx() / 20)) }
             compose.waitForIdle()
         }
         compose.onRoot().performTouchInput { up() }
@@ -167,11 +167,11 @@ class MainScreenTest {
         compose.onNodeWithText("Föhnsturm").assertIsDisplayed()
         picture("2-unterordner")
         tab("Titel")
-        compose.onNodeWithText("Aufbruch vor Sonnenaufgang").assertIsDisplayed()
+        compose.onNodeWithText("1. Föhnsturm - Aufbruch vor Sonnenaufgang").assertIsDisplayed()
         picture("3-titel")
         tab("Alben")
         compose.onNodeWithText("Nordwand").performClick()
-        compose.onNodeWithText("Seilschaft").assertIsDisplayed()
+        compose.onNodeWithText("2. Seilschaft").assertIsDisplayed()
         picture("4-album")
         tab("Interpreten")
         compose.onNodeWithText("Kassette 90").assertIsDisplayed()
@@ -184,8 +184,8 @@ class MainScreenTest {
     @Test fun `die Suche findet Titel ohne Akzente`() {
         tab("Titel")
         compose.onNode(hasSetTextAction()).performTextReplacement("eclair")
-        compose.onNodeWithText("Éclair").assertIsDisplayed()
-        compose.onNodeWithText("Seilschaft").assertDoesNotExist()
+        compose.onNodeWithText("1. Zoë & Çelik - Éclair").assertIsDisplayed()
+        compose.onNodeWithText("Seilschaft", substring = true).assertDoesNotExist()
         picture("6-suche")
         compose.onNode(hasSetTextAction()).performTextReplacement("gibtsnicht")
         compose.onNodeWithText("Nichts gefunden zu «gibtsnicht».").assertIsDisplayed()

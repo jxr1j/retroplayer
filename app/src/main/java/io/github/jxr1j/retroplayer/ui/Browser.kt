@@ -16,6 +16,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -81,8 +85,8 @@ fun Browser(app: App, player: PlayerViewModel, ui: PlayerUi, tab: Tab, modifier:
                 Tab.QUEUE -> QueueTab(ui, actions)
                 Tab.FOLDERS -> FolderTab(app, library, ui, actions)
                 Tab.TITLES -> TitleTab(index, library, ui, actions)
-                Tab.ALBUMS -> GroupTab(index.albums, library, "Album suchen", Pixels.DISC, ui, actions, "Keine Alben gefunden. Sie stammen aus den Angaben in den Dateien.") { it.artist.orEmpty() }
-                Tab.ARTISTS -> GroupTab(index.artists, library, "Interpret suchen", Pixels.PERSON, ui, actions, "Keine Interpreten gefunden. Sie stammen aus den Angaben in den Dateien.") { it.album.orEmpty() }
+                Tab.ALBUMS -> GroupTab(index.albums, library, "Album suchen", Pixels.DISC, ui, actions, "Keine Alben gefunden. Sie stammen aus den Angaben in den Dateien.") { it.title }
+                Tab.ARTISTS -> GroupTab(index.artists, library, "Interpret suchen", Pixels.PERSON, ui, actions, "Keine Interpreten gefunden. Sie stammen aus den Angaben in den Dateien.") { listOfNotNull(it.album, it.title).joinToString(" - ") }
                 Tab.PLAYLISTS -> PlaylistTab(app, playlists, ui, actions)
             }
         }
@@ -111,18 +115,31 @@ fun Browser(app: App, player: PlayerViewModel, ui: PlayerUi, tab: Tab, modifier:
 
 @Composable
 private fun ColumnScope.QueueTab(ui: PlayerUi, actions: BrowserActions) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-        TextButton("Als Playlist speichern", { actions.show(BrowserDialog.NewPlaylist(ui.queue)) }, Modifier.weight(1.7f).height(42.dp), ui.queue.isNotEmpty())
-        TextButton(
-            "Leeren",
-            { actions.show(BrowserDialog.Confirm("Liste leeren", "Alle ${titles(ui.count)} aus der Warteschlange nehmen? Die Dateien bleiben.", "Leeren", actions.player::clearQueue)) },
-            Modifier.weight(1f).height(42.dp), ui.queue.isNotEmpty(),
-        )
-    }
     ReorderableEntries(
         ui.queue, ui.index, actions.player::jumpTo, actions.player::removeFromQueue, actions.player::moveInQueue, Modifier.fillMaxWidth().weight(1f),
         "Die Warteschlange ist leer.\n\nTippe unter «Ordner» auf einen Ordner, um ihn abzuspielen.",
     )
+    Row(Modifier.fillMaxWidth().height(38.dp), Arrangement.spacedBy(4.dp)) {
+        TextButton("Als Playlist speichern", { actions.show(BrowserDialog.NewPlaylist(ui.queue)) }, Modifier.weight(1.9f).fillMaxHeight(), ui.queue.isNotEmpty(), size = 12.sp)
+        TextButton(
+            "Leeren",
+            { actions.show(BrowserDialog.Confirm("Liste leeren", "Alle ${titles(ui.count)} aus der Warteschlange nehmen? Die Dateien bleiben.", "Leeren", actions.player::clearQueue)) },
+            Modifier.weight(0.8f).fillMaxHeight(), ui.queue.isNotEmpty(), size = 12.sp,
+        )
+        QueueTime(ui, actions.player, Modifier.weight(1.3f).fillMaxHeight())
+    }
+}
+
+/** Gespielte Zeit und Länge der ganzen Warteschlange, sofern alle Längen bekannt sind. */
+@Composable
+private fun QueueTime(ui: PlayerUi, player: PlayerViewModel, modifier: Modifier) {
+    val position by player.position.collectAsStateWithLifecycle()
+    val (before, total) = remember(ui.queue, ui.index) {
+        if (ui.queue.any { it.durationMs <= 0 }) 0L to 0L else ui.queue.take(ui.index.coerceAtLeast(0)).sumOf { it.durationMs } to ui.queue.sumOf { it.durationMs }
+    }
+    Box(modifier.bevel(raised = false, face = Retro.lcd), Alignment.Center) {
+        ScreenText(if (total > 0) "${formatTime(before + position)}/${formatTime(total)}" else "", color = Retro.lcdGlow, size = 18.sp, fixed = true)
+    }
 }
 
 @Composable
@@ -146,7 +163,7 @@ private fun ColumnScope.FolderTab(app: App, library: LibraryState, ui: PlayerUi,
                     FolderLine(sub.name, titles(sub.tracks.size), sub.tracks, actions, onOpen = { openPath = sub.path })
                 }
                 // Ein angetippter Titel spielt den Ordner ab dieser Stelle, samt den Unterordnern danach.
-                trackRows(content.tracks, ui.uri, ::artistAndAlbum, { at -> actions.play(everything, everything.indexOf(content.tracks[at])) }) { actions.trackMenu(it.title, listOf(it)) }
+                trackRows(content.tracks, ui.uri, ::lineOf, { at -> actions.play(everything, everything.indexOf(content.tracks[at])) }) { actions.trackMenu(it.title, listOf(it)) }
             }
         }
         return
@@ -183,7 +200,7 @@ private fun ColumnScope.FolderTab(app: App, library: LibraryState, ui: PlayerUi,
 /** Antippen spielt den Ordner, der Pfeil rechts öffnet ihn. */
 @Composable
 private fun FolderLine(name: String, detail: String, tracks: List<Track>, actions: BrowserActions, remove: MenuAction? = null, warn: Boolean = false, onOpen: () -> Unit) =
-    ListRow(name, detail, { if (tracks.isEmpty()) actions.player.say("In «$name» ist keine abspielbare Musik.") else actions.play(tracks) }, icon = Pixels.FOLDER, detailColor = if (warn) Retro.warning else Retro.listDim) {
+    ListRow(name, detail, Pixels.FOLDER, { if (tracks.isEmpty()) actions.player.say("In «$name» ist keine abspielbare Musik.") else actions.play(tracks) }, detailColor = if (warn) Retro.warning else Retro.listDim) {
         RowButton(Symbol.MENU, "Aktionen für $name", {
             if (tracks.isEmpty() && remove != null) actions.show(BrowserDialog.Menu(name, listOf(remove)))
             else actions.trackMenu(name, tracks, listOfNotNull(remove))
@@ -198,13 +215,13 @@ private fun ColumnScope.TitleTab(index: LibraryIndex, library: LibraryState, ui:
     SearchField(search, "Titel, Interpret oder Album suchen")
     val tracks = remember(index, text) { if (text.isBlank()) index.tracks else index.search(text) }
     ListWell(Modifier.fillMaxWidth().weight(1f), empty = emptyText(library, text, "Keine Titel gefunden.").takeIf { tracks.isEmpty() }) {
-        trackRows(tracks, ui.uri, ::artistAndAlbum, { actions.play(tracks, it) }) { actions.trackMenu(it.title, listOf(it)) }
+        trackRows(tracks, ui.uri, ::lineOf, { actions.play(tracks, it) }) { actions.trackMenu(it.title, listOf(it)) }
     }
 }
 
 @Composable
 private fun ColumnScope.GroupTab(
-    groups: List<TrackGroup>, library: LibraryState, searchHint: String, icon: Pixels, ui: PlayerUi, actions: BrowserActions, none: String, trackDetail: (Track) -> String,
+    groups: List<TrackGroup>, library: LibraryState, searchHint: String, icon: Pixels, ui: PlayerUi, actions: BrowserActions, none: String, line: (Track) -> String,
 ) {
     val search = rememberTextFieldState()
     val text = search.text.toString()
@@ -213,7 +230,7 @@ private fun ColumnScope.GroupTab(
     if (group != null) {
         SubHeader(group.name, { open = null }, { actions.play(group.tracks) })
         ListWell(Modifier.fillMaxWidth().weight(1f)) {
-            trackRows(group.tracks, ui.uri, trackDetail, { actions.play(group.tracks, it) }) { actions.trackMenu(it.title, listOf(it)) }
+            trackRows(group.tracks, ui.uri, line, { actions.play(group.tracks, it) }) { actions.trackMenu(it.title, listOf(it)) }
         }
         return
     }
@@ -226,7 +243,7 @@ private fun ColumnScope.GroupTab(
 
 private fun LazyListScope.groupRows(groups: List<TrackGroup>, icon: Pixels, actions: BrowserActions, onOpen: (TrackGroup) -> Unit) =
     itemsIndexed(groups, key = { _, group -> group.key }) { _, group ->
-        ListRow(group.name, group.detail.ifEmpty { titles(group.tracks.size) }, { onOpen(group) }, icon = icon) {
+        ListRow(group.name, group.detail.ifEmpty { titles(group.tracks.size) }, icon, { onOpen(group) }) {
             RowButton(Symbol.PLAY, "${group.name} abspielen", { actions.play(group.tracks) })
             RowButton(Symbol.MENU, "Aktionen für ${group.name}", { actions.trackMenu(group.name, group.tracks) })
         }
@@ -248,7 +265,7 @@ private fun ColumnScope.PlaylistTab(app: App, playlists: List<Playlist>, ui: Pla
     TextButton("Neue Playlist", { actions.show(BrowserDialog.NewPlaylist(emptyList())) }, Modifier.fillMaxWidth().height(42.dp))
     ListWell(Modifier.fillMaxWidth().weight(1f), empty = "Noch keine Playlist gespeichert.".takeIf { playlists.isEmpty() }) {
         itemsIndexed(playlists, key = { _, it -> it.id }) { _, it ->
-            ListRow(it.name, titles(it.entries.size), { open = it.id }, icon = Pixels.NOTE) {
+            ListRow(it.name, titles(it.entries.size), Pixels.NOTE, { open = it.id }) {
                 RowButton(Symbol.PLAY, "${it.name} abspielen", { if (it.entries.isEmpty()) actions.player.say("«${it.name}» ist leer.") else actions.player.play(it.entries) })
                 RowButton(Symbol.MENU, "Aktionen für ${it.name}", {
                     actions.menu(
@@ -275,7 +292,7 @@ private fun SearchField(state: TextFieldState, hint: String) {
     }
 }
 
-private fun artistAndAlbum(track: Track) = listOfNotNull(track.artist, track.album).joinToString(" · ")
+private fun lineOf(track: Track) = lineOf(track.title, track.artist)
 
 private fun emptyText(library: LibraryState, search: String, none: String) = when {
     library.folders.isEmpty() -> EMPTY_LIBRARY

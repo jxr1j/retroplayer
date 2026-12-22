@@ -55,17 +55,20 @@ fun MainScreen(app: App, player: PlayerViewModel, onLeave: () -> Unit) {
         Modifier.fillMaxSize().background(Retro.face).safeDrawingPadding().imePadding().padding(horizontal = 8.dp),
         Arrangement.spacedBy(6.dp),
     ) {
-        Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("BLECHKLANG", Modifier.weight(1f), size = 15.sp)
+        Row(Modifier.fillMaxWidth().height(36.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            GoldLines(Modifier.weight(1f))
+            Label("YUAMP", size = 16.sp)
+            GoldLines(Modifier.weight(1f))
             ToggleSwitch("ADV", settings.advanced, { on -> app.settings.update { it.copy(advanced = on) } }, Modifier.fillMaxHeight(), "Erweiterte Funktionen")
         }
-        LcdDisplay(ui, preview ?: position, message, settings, app.spectrum, Modifier.fillMaxWidth().semantics { if (message != null) liveRegion = LiveRegionMode.Polite })
-        PositionSlider(ui, position, settings, { preview = it }, player::seekTo, Modifier.fillMaxWidth().height(34.dp))
+        PlayerDisplay(ui, preview ?: position, message, settings, app.spectrum, player::setVolume, Modifier.fillMaxWidth().semantics { if (message != null) liveRegion = LiveRegionMode.Polite })
+        PositionSlider(ui, position, settings, { preview = it }, player::seekTo, Modifier.fillMaxWidth().height(28.dp))
+        TitleBar(if (tab == Tab.QUEUE) "WARTESCHLANGE" else "BIBLIOTHEK")
 
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(3.dp)) {
             for (entry in Tab.entries) {
                 // Breite nach Wortlänge, damit alle Reiter in eine Zeile passen.
-                TextButton(entry.label, { tab = entry }, Modifier.weight(entry.label.length + 2f).height(38.dp), active = tab == entry, size = 11.sp)
+                TextButton(entry.label, { tab = entry }, Modifier.weight(entry.label.length + 2f).height(38.dp), active = tab == entry, lamp = tab == entry, size = 11.sp)
             }
         }
         Browser(app, player, ui, tab, Modifier.fillMaxWidth().weight(1f))

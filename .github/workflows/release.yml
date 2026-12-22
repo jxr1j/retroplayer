@@ -70,12 +70,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="0.1.$BUILD_NUMBER"
-          cp app/build/outputs/apk/release/app-release.apk "Blechklang-$version.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Yuamp-$version.apk"
           if gh release view "v$version" > /dev/null 2>&1; then
-            gh release upload "v$version" "Blechklang-$version.apk" --clobber
+            gh release upload "v$version" "Yuamp-$version.apk" --clobber
           else
-            gh release create "v$version" "Blechklang-$version.apk" \
-              --target "$GITHUB_SHA" --title "Blechklang $version" --generate-notes
+            gh release create "v$version" "Yuamp-$version.apk" \
+              --target "$GITHUB_SHA" --title "Yuamp $version" --generate-notes
           fi
 
       - name: Schlüssel löschen

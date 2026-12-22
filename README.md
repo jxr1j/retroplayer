@@ -1,18 +1,19 @@
-# Blechklang
+# Yuamp
 
 Audioplayer für Android mit eigenem Retro-Look. Kein Internet, keine Werbung, kein Tracking.
 
 **Herunterladen:** die neuste APK unter [Releases](https://github.com/jxr1j/retroplayer/releases/latest)
 (64-Bit-Geräte ab Android 8, entwickelt für das Galaxy A54).
 
-![Blechklang: Ordner, Warteschlange und Equalizer](docs/bild.png)
+![Yuamp: Ordner, Warteschlange und Equalizer](docs/bild.png)
 
 ## Bedienung
 - **Ordner:** «Ordner wählen» öffnet die Android-Dateiauswahl. Antippen spielt den Ordner samt Unterordnern, der Pfeil
   rechts öffnet ihn. Den Ordner «Download» selbst gibt Android nicht frei, Unterordner davon schon.
 - **Titel, Alben, Interpreten:** aus den Angaben in den Dateien, mit Suche. Die drei Punkte öffnen das Menü
   («Als nächstes spielen», «Zu Playlist hinzufügen» usw.).
-- **Liste:** die Warteschlange. Am Griff rechts ziehen sortiert um, das Kreuz entfernt.
+- **Liste:** die Warteschlange mit Spielzeiten. Am Griff rechts ziehen sortiert um, das Kreuz entfernt.
+- **Lautstärke:** der farbige Regler neben der Anzeige, gleich wie die Tasten am Handy.
 - **Tempo:** 0.25× bis 3.00×. Zahl antippen, um sie einzugeben. Doppeltipp auf Regler oder Zahl setzt auf 1.00× zurück.
 - **ADV:** Kassetten-Modus und Tonhöhe (Ton), A-B-Schleife, Equalizer (EQ). Ist ADV aus, wirkt nichts davon,
   die Werte bleiben aber gespeichert.

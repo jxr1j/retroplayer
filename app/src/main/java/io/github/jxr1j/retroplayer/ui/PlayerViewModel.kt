@@ -53,6 +53,9 @@ data class PlayerUi(
     val index: Int = -1,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    /** Medienlautstärke des Handys in dessen Stufen. */
+    val volume: Int = 0,
+    val maxVolume: Int = 0,
 ) {
     val number: Int get() = index + 1
     val count: Int get() = queue.size
@@ -200,15 +203,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         clearMediaItems()
     }
 
-    fun togglePlay() = withController {
-        if (isPlaying) {
-            pause()
-        } else {
-            // Nach einem Neustart oder Fehler ist der Player noch nicht bereit, am Ende der Liste geht es von vorn los.
-            prepareIfIdle()
-            if (playbackState == Player.STATE_ENDED) seekToDefaultPosition(currentTimeline.getFirstWindowIndex(shuffleModeEnabled).coerceAtLeast(0))
-            play()
-        }
+    fun resume() = withController { startPlaying() }
+
+    /** Pausiert oder spielt weiter. */
+    fun togglePause() = withController { if (isPlaying) pause() else startPlaying() }
+
+    /** Hält an und springt an den Anfang des Titels. */
+    fun stopPlaying() = withController {
+        pause()
+        seekTo(0)
+    }
+
+    fun setVolume(volume: Int) = withController { setDeviceVolume(volume, 0) }
+
+    private fun MediaController.startPlaying() {
+        // Nach einem Neustart oder Fehler ist der Player noch nicht bereit, am Ende der Liste geht es von vorn los.
+        prepareIfIdle()
+        if (playbackState == Player.STATE_ENDED) seekToDefaultPosition(currentTimeline.getFirstWindowIndex(shuffleModeEnabled).coerceAtLeast(0))
+        play()
     }
 
     fun next() = withController { seekToNext() }
@@ -265,6 +277,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             index = if (item == null) -1 else player.currentMediaItemIndex,
             shuffle = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
+            volume = player.deviceVolume,
+            maxVolume = player.deviceInfo.maxVolume,
         )
         showPosition(player)
     }

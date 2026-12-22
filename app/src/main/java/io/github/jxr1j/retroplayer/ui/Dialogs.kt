@@ -41,8 +41,10 @@ import io.github.jxr1j.retroplayer.playback.Settings
 @Composable
 fun RetroDialog(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = Dialog(onDismissRequest = onClose) {
     Column(Modifier.fillMaxWidth().bevel().padding(4.dp)) {
-        Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label(title.uppercase(), Modifier.weight(1f), Retro.ledOn, 12.sp)
+        Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            GoldLines(Modifier.weight(1f))
+            Label(title.uppercase(), size = 12.sp)
+            GoldLines(Modifier.weight(1f))
             MetalButton(onClose, Modifier.height(40.dp).padding(2.dp), "Schliessen") { SymbolIcon(Symbol.CLOSE, Modifier.padding(horizontal = 10.dp), 12.dp) }
         }
         content()
@@ -56,7 +58,7 @@ class MenuAction(val label: String, val run: () -> Unit)
 @Composable
 fun ActionMenu(title: String, actions: List<MenuAction>, onClose: () -> Unit) = RetroDialog("Aktion", onClose) {
     Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ScreenText(title, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), maxLines = 2)
+        ScreenText(title, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), Retro.label, maxLines = 2)
         for (action in actions) {
             MetalButton({ onClose(); action.run() }, Modifier.fillMaxWidth().height(50.dp)) { ButtonText(action.label, size = 17.sp, fixed = false) }
         }
@@ -65,7 +67,7 @@ fun ActionMenu(title: String, actions: List<MenuAction>, onClose: () -> Unit) = 
 
 @Composable
 fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onClose: () -> Unit) = RetroDialog(title, onClose) {
-    ScreenText(text, Modifier.padding(12.dp), maxLines = 8)
+    ScreenText(text, Modifier.padding(12.dp), Retro.label, maxLines = 8)
     DialogButtons(confirm, enabled = true, { onClose(); onConfirm() }, onClose)
 }
 
@@ -112,7 +114,7 @@ fun PlaylistPicker(playlists: List<Playlist>, onClose: () -> Unit, onPick: (Play
             MetalButton({ onClose(); onPick(playlist) }, Modifier.fillMaxWidth().height(50.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ButtonText(playlist.name, Modifier.weight(1f), size = 17.sp, fixed = false)
-                    ButtonText(titles(playlist.entries.size), color = Retro.labelDim, size = 14.sp, fixed = false)
+                    ButtonText(titles(playlist.entries.size), color = Retro.keyDark, size = 14.sp, fixed = false)
                 }
             }
         }

@@ -1,6 +1,5 @@
 package io.github.jxr1j.retroplayer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -53,39 +53,45 @@ import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-/** Eine Zeile in einer Liste. Rechts ist Platz für Knöpfe. */
+/** Eine Zeile für einen Ordner, ein Album oder eine Playlist. Rechts ist Platz für Knöpfe. */
 @Composable
-fun ListRow(
-    title: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Pixels? = null,
-    current: Boolean = false, enabled: Boolean = true, detailColor: Color = Retro.listDim, buttons: @Composable () -> Unit = {},
-) = Row(
-    modifier
-        .fillMaxWidth()
-        .background(if (current) Retro.wellSelected else Color.Transparent)
-        .clickable(enabled = enabled, onClick = onClick)
-        .heightIn(min = 54.dp)
-        .padding(start = 10.dp),
+fun ListRow(title: String, detail: String, icon: Pixels, onClick: () -> Unit, detailColor: Color = Retro.listDim, buttons: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 54.dp).padding(start = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    if (icon != null || current) PixelIcon(if (current) Pixels.PLAY else icon!!, Modifier.padding(end = 10.dp), 14.dp, if (current) Retro.lcdGlow else Retro.labelDim)
+    PixelIcon(icon, Modifier.padding(end = 10.dp), 14.dp, Retro.listDim)
     Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-        ScreenText(title, color = if (current) Retro.lcdGlow else Retro.listText, size = 21.sp)
-        if (detail.isNotEmpty()) ScreenText(detail, color = if (current) Retro.lcdDim else detailColor, size = 17.sp)
+        ScreenText(title, size = 21.sp)
+        if (detail.isNotEmpty()) ScreenText(detail, color = detailColor, size = 17.sp)
     }
     buttons()
 }
 
+/** Ein Titel: «4. Interpret - Titel», rechts die Spielzeit. Der laufende leuchtet weiss. */
+@Composable
+fun TrackRow(number: Int, line: String, durationMs: Long, current: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, buttons: @Composable () -> Unit) = Row(
+    modifier.fillMaxWidth().clickable(onClick = onClick).semantics { selected = current }.heightIn(min = TRACK_ROW).padding(start = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val color = if (current) Retro.listCurrent else Retro.listText
+    ScreenText("$number. $line", Modifier.weight(1f), color)
+    if (durationMs > 0) ScreenText(formatTime(durationMs), Modifier.padding(start = 8.dp), color)
+    buttons()
+}
+
+val TRACK_ROW = 42.dp
+
 /** Flacher Knopf am Ende einer Zeile. */
 @Composable
 fun RowButton(icon: Symbol, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconSize: Dp = 16.dp) = Box(
-    modifier.width(44.dp).height(54.dp).clickable(onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
+    modifier.width(40.dp).height(TRACK_ROW).clickable(onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
     Alignment.Center,
 ) { SymbolIcon(icon, size = iconSize, color = Retro.labelDim) }
 
 /** Dunkles Fenster mit einer Liste und einem Rollbalken. */
 @Composable
 fun ListWell(modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), empty: String? = null, content: LazyListScope.() -> Unit) =
-    Row(modifier.bevel(raised = false, face = Retro.well).padding(2.dp)) {
+    Row(modifier.bevel(raised = false, face = Retro.well).padding(3.dp)) {
         if (empty != null) {
             Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) { ScreenText(empty, color = Retro.listDim, maxLines = 10, align = TextAlign.Center) }
         } else {
@@ -110,7 +116,7 @@ private fun Scrollbar(state: LazyListState) {
     val current by rememberUpdatedState(first)
     val last by rememberUpdatedState((total - visible).coerceAtLeast(1))
     Box(
-        Modifier.width(18.dp).fillMaxHeight()
+        Modifier.width(20.dp).fillMaxHeight()
             .pointerInput(state) {
                 var place = 0f
                 detectVerticalDragGestures(onDragStart = { place = current.toFloat() }) { event, amount ->
@@ -120,22 +126,21 @@ private fun Scrollbar(state: LazyListState) {
                 }
             }
             .drawBehind {
-                drawRect(Retro.groove)
+                drawRect(Retro.faceTop)
                 val thumb = SCROLL_THUMB.toPx()
                 val at = if (state.canScrollForward) first.toFloat() / last else 1f
-                translate(left = 1.dp.toPx(), top = at.coerceIn(0f, 1f) * (size.height - thumb)) {
-                    drawBevel(raised = true, face = null, edge = 1.5.dp, area = Size(size.width - 1.dp.toPx(), thumb))
-                }
+                val width = 11.dp.toPx()
+                translate((size.width - width) / 2, at.coerceIn(0f, 1f) * (size.height - thumb)) { drawGold(Size(width, thumb)) }
             },
     )
 }
 
-private val SCROLL_THUMB = 44.dp
+private val SCROLL_THUMB = 36.dp
 
 /** Titel aus der Bibliothek. Antippen spielt die ganze Ansicht ab diesem Titel. */
-fun LazyListScope.trackRows(tracks: List<Track>, playingUri: String?, detail: (Track) -> String, onPlay: (Int) -> Unit, onMenu: (Track) -> Unit) =
+fun LazyListScope.trackRows(tracks: List<Track>, playingUri: String?, line: (Track) -> String, onPlay: (Int) -> Unit, onMenu: (Track) -> Unit) =
     itemsIndexed(tracks, key = { _, track -> track.uri }) { index, track ->
-        ListRow(track.title, detail(track), { onPlay(index) }, icon = Pixels.NOTE, current = track.uri == playingUri) {
+        TrackRow(index + 1, line(track), track.tags?.durationMs ?: 0, track.uri == playingUri, { onPlay(index) }) {
             RowButton(Symbol.MENU, "Aktionen für ${track.title}", { onMenu(track) })
         }
     }
@@ -171,13 +176,13 @@ fun ReorderableEntries(
                     CustomAccessibilityAction("Nach oben") { onMove(index, index - 1); true }.takeIf { index > 0 },
                     CustomAccessibilityAction("Nach unten") { onMove(index, index + 1); true }.takeIf { index < shown.lastIndex },
                 )
-                ListRow(
-                    item.entry.title, item.entry.artist.orEmpty(), { onPlay(index) },
-                    Modifier.then(if (dragging) Modifier.bevel() else Modifier).semantics { customActions = actions }, current = item.key == playing,
+                TrackRow(
+                    index + 1, lineOf(item.entry.title, item.entry.artist), item.entry.durationMs, item.key == playing, { onPlay(index) },
+                    Modifier.then(if (dragging) Modifier.bevel() else Modifier).semantics { customActions = actions },
                 ) {
                     RowButton(Symbol.CLOSE, "${item.entry.title} entfernen", { onRemove(index) }, iconSize = 12.dp)
                     Box(
-                        Modifier.width(48.dp).height(54.dp).draggableHandle(
+                        Modifier.width(42.dp).height(TRACK_ROW).draggableHandle(
                             onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
                             onDragStopped = {
                                 val from = original.indexOfFirst { it.key == item.key }

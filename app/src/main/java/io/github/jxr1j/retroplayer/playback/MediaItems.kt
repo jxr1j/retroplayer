@@ -18,6 +18,8 @@ data class QueueEntry(
     val album: String? = null,
     /** Dateigrösse, um die Bitrate zu schätzen, wenn die Datei sie nicht nennt. */
     val size: Long = 0,
+    /** Länge laut Tags, `0` wenn unbekannt. */
+    val durationMs: Long = 0,
 ) {
     /** Media3 entfernt die Adresse auf dem Weg zum Dienst, deshalb steht sie zusätzlich in den Anfragedaten. */
     fun toMediaItem(): MediaItem {
@@ -25,6 +27,7 @@ data class QueueEntry(
         val extras = Bundle().apply {
             putString(KEY_MIME, mime)
             putLong(KEY_SIZE, size)
+            putLong(KEY_DURATION, durationMs)
         }
         return MediaItem.Builder()
             .setMediaId(uri)
@@ -43,12 +46,13 @@ data class QueueEntry(
     companion object {
         private const val KEY_MIME = "mime"
         private const val KEY_SIZE = "size"
+        private const val KEY_DURATION = "duration"
 
         fun of(track: Track) = QueueEntry(
             track.uri, track.title,
             // Nur WMA braucht einen Hinweis. Alles andere erkennt Media3 zuverlässiger am Inhalt.
             mime = if (AudioFormats.isWma(track.name, track.mime)) AudioFormats.MIME_WMA else null,
-            track.artist, track.album, track.size,
+            track.artist, track.album, track.size, track.tags?.durationMs ?: 0,
         )
 
         fun of(item: MediaItem): QueueEntry? {
@@ -58,6 +62,7 @@ data class QueueEntry(
                 address.toString(), item.mediaMetadata.title?.toString().orEmpty(),
                 extras?.getString(KEY_MIME) ?: item.localConfiguration?.mimeType,
                 item.mediaMetadata.artist?.toString(), item.mediaMetadata.albumTitle?.toString(), extras?.getLong(KEY_SIZE) ?: 0,
+                extras?.getLong(KEY_DURATION) ?: 0,
             )
         }
     }

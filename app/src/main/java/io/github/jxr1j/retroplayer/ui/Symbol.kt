@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 enum class Symbol(data: String, val line: Float = 0f) {
     PLAY("M5 3L21 12L5 21Z"),
     PAUSE("M4.5 3.5H10V20.5H4.5Z M14 3.5H19.5V20.5H14Z"),
+    STOP("M4.5 4.5H19.5V19.5H4.5Z"),
     NEXT("M4 4.5L15.5 12L4 19.5Z M16.5 4.5H20V19.5H16.5Z"),
     PREVIOUS("M20 4.5L8.5 12L20 19.5Z M4 4.5H7.5V19.5H4Z"),
     SHUFFLE("M2.5 7H5.5C11.5 7 11.5 17 17.5 17H21 M2.5 17H5.5C11.5 17 11.5 7 17.5 7H21 M18 3.8L21.2 7L18 10.2 M18 13.8L21.2 17L18 20.2", 2f),
@@ -35,7 +36,7 @@ enum class Symbol(data: String, val line: Float = 0f) {
 }
 
 @Composable
-fun SymbolIcon(symbol: Symbol, modifier: Modifier = Modifier, size: Dp = 18.dp, color: Color = Retro.label) = Canvas(modifier.size(size)) {
+fun SymbolIcon(symbol: Symbol, modifier: Modifier = Modifier, size: Dp = 18.dp, color: Color = Retro.ink) = Canvas(modifier.size(size)) {
     scale(this.size.minDimension / 24f, Offset.Zero) {
         drawPath(symbol.path, color, style = if (symbol.line > 0) Stroke(symbol.line, cap = StrokeCap.Round, join = StrokeJoin.Round) else Fill)
     }

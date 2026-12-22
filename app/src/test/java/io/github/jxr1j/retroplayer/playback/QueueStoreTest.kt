@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 class QueueStoreTest {
     @get:Rule val folder = TemporaryFolder()
     private val store by lazy { QueueStore(folder.root) }
-    private val entries = List(3) { QueueEntry("content://t/$it", "Titel $it", if (it == 1) "audio/x-ms-wma" else null) }
+    private val entries = List(3) { QueueEntry("content://t/$it", "Titel $it", if (it == 1) "audio/x-ms-wma" else null, durationMs = 60_000L * it) }
 
     @Test
     fun `Liste und Stelle überstehen einen Neustart`() {

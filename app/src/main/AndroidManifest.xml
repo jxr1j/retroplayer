@@ -17,7 +17,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="false"
-        android:theme="@style/Theme.Blechklang">
+        android:theme="@style/Theme.Yuamp">
 
         <activity
             android:name=".MainActivity"

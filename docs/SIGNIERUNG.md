@@ -3,6 +3,8 @@
 Android installiert ein Update nur, wenn es mit **demselben Schlüssel** unterschrieben ist wie die alte Version.
 Diesen Schlüssel erzeugst du einmal und hinterlegst ihn bei GitHub. Danach läuft alles automatisch.
 
+Der Schlüssel heisst `blechklang`, nach dem früheren Namen der App. Das muss so bleiben, sonst passen Updates nicht mehr.
+
 > **Wichtig:** Bewahre die Datei `blechklang.p12` und das Passwort gut auf, am besten im Passwortmanager.
 > Sind sie weg, kannst du die App nur noch deinstallieren und neu installieren. Gib beides niemandem weiter,
 > auch nicht im Chat.
@@ -68,7 +70,7 @@ base64 -i blechklang.p12 | pbcopy
 Ab jetzt passiert das bei jedem Push auf `main` von selbst.
 
 ## Auf dem Galaxy A54 installieren
-1. Öffne auf dem Handy die Releases-Seite des Repositorys und tippe auf `Blechklang-….apk`.
+1. Öffne auf dem Handy die Releases-Seite des Repositorys und tippe auf `Yuamp-….apk`.
 2. Öffne die Datei. Beim ersten Mal fragt Android, ob der Browser Apps installieren darf: erlauben.
 3. Meldet Samsung, dass die Installation blockiert ist: **Einstellungen → Sicherheit und Datenschutz →
    Automatische Sperre** ausschalten, installieren und danach wieder einschalten.
