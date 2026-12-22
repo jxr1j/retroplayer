@@ -83,6 +83,9 @@ fun ColumnScope.YouTubeTab(app: App, player: PlayerViewModel) {
     val row: @Composable (Hit) -> Unit = { hit ->
         HitRow(hit, downloads[hit.key]?.state, { start(listOf(hit)) }, { app.downloads.cancel(hit) }, { uri -> player.play(listOf(entryOf(hit, uri))) })
     }
+    // Ausserhalb der Treffer, damit sie nach einem Blick in ein Album noch an derselben Stelle stehen.
+    val list = rememberLazyListState()
+    LaunchedEffect(search.text, search.kind) { list.scrollToItem(0) }
     val open = search.open
     if (open != null) AlbumTracks(open, downloads, app.youTubeSearch::close, start, app.downloads::cancel, player::play, row)
     else {
@@ -110,8 +113,6 @@ fun ColumnScope.YouTubeTab(app: App, player: PlayerViewModel) {
             search.busy -> "Suche läuft …"
             else -> search.problem ?: "Suche Lieder oder ganze Alben und lade sie in deinen Ordner.\n\nNur dafür geht Yuamp ins Internet."
         }
-        val list = rememberLazyListState()
-        LaunchedEffect(search.text, search.kind) { list.scrollToItem(0) }
         ListWell(Modifier.fillMaxWidth().weight(1f), list, empty) {
             items(albums, key = { it.url }) { album ->
                 val (status, color) = statusOf(inAlbums.filter { it.hit.album == album }.map { it.state })

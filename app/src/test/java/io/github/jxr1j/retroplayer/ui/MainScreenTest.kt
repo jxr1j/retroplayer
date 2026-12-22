@@ -411,7 +411,7 @@ class MainScreenTest {
         app.musicSource = object : MusicSource {
             override fun search(text: String, kind: SearchKind): HitPage {
                 asked += "$text $kind"
-                return HitPage(emptyList(), null, listOf(album, Album("https://y/b", "Gletschermilch", "Föhnsturm"), Album("https://y/c", "Hits 99", "Various Artists", true)))
+                return HitPage(emptyList(), null, listOf(album, Album("https://y/b", "Gletschermilch", "Föhnsturm"), Album("https://y/c", "Hits 99", "Various Artists", true)) + List(30) { Album("https://y/m$it", "Band $it", "Föhnsturm") })
             }
             override fun tracks(album: Album) = albumTracks
             override fun audioUrl(hit: Hit): String = throw SignInConfirmNotBotException("x")
@@ -461,6 +461,12 @@ class MainScreenTest {
         compose.onNodeWithText("ALBUM ABSPIELEN").assertIsDisplayed()
         tap("Zurück zur Übersicht")
         compose.onNodeWithText("7 Titel gespeichert").assertIsDisplayed()
+
+        // Zurück aus einem Album steht die Trefferliste noch an derselben Stelle.
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("BAND 25"))
+        compose.onNodeWithText("BAND 25").performClick()
+        tap("Zurück zur Übersicht")
+        compose.onNodeWithText("BAND 25").assertIsDisplayed()
     }
 
     @Test fun `YouTube suchen Ordner wählen und herunterladen`() {
