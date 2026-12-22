@@ -14,7 +14,11 @@ permissions:
 
 jobs:
   formate:
-    name: App und Formate auf dem Emulator prüfen
+    name: Diagnose ${{ matrix.variante }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [wie-es-ist, balken-ohne-verlauf, alles-ohne-verlauf, angle]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -45,5 +49,6 @@ jobs:
           arch: x86_64
           profile: pixel_6 # Bildschirm in der Grösse des Galaxy A54
           disable-animations: true
-          script: bash tools/diag.sh
+          emulator-options: -no-window -gpu ${{ matrix.variante == 'angle' && 'swangle_indirect' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/diag.sh ${{ matrix.variante }}
 
