@@ -79,10 +79,10 @@ fun Seam() = Box(Modifier.fillMaxWidth().height(1.dp).background(Skin.seam))
 
 /** Kleiner Knopf rechts in der Titelleiste. */
 @Composable
-fun WindowButton(symbol: Symbol, description: String, onClick: () -> Unit) = Box(
+fun WindowButton(symbol: Symbol, description: String, size: Dp = 11.dp, active: Boolean = false, onClick: () -> Unit) = Box(
     Modifier.width(28.dp).fillMaxHeight().clickable(onClick = onClick).semantics { contentDescription = description },
     Alignment.Center,
-) { SymbolIcon(symbol, size = 11.dp, color = Skin.textDim) }
+) { SymbolIcon(symbol, size = size, color = if (active) Skin.lime else Skin.textDim) }
 
 /** Dunkles, abgerundetes Feld. */
 fun Modifier.well(): Modifier = clip(RoundedCornerShape(5.dp)).background(Skin.well)

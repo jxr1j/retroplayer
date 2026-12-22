@@ -52,6 +52,30 @@ class LibraryIndexTest {
     }
 
     @Test
+    fun `Dateisuche achtet nur auf den Dateinamen und nennt den Ort`() {
+        val index = LibraryIndex(
+            listOf(
+                MusicFolder("content://a/tree/t", "Musik", listOf(track("Alben/10 Déjà Vu.flac", Tags("Ganz anders", "Beyoncé")), track("Alben/9 Halo.mp3"), track("Halo/x.mp3"))),
+                MusicFolder("content://a/tree/u", "Download", listOf(track("halo-live.MP3", tree = "u"))),
+            ),
+        )
+        fun found(text: String) = index.searchFiles(text).map { it.track.name to it.place }
+        assertEquals(listOf("10 Déjà Vu.flac" to "Musik / Alben"), found("deja 10"))
+        assertEquals(listOf("9 Halo.mp3" to "Musik / Alben", "halo-live.MP3" to "Download"), found("HALO"))
+        assertEquals(listOf("9 Halo.mp3", "10 Déjà Vu.flac"), index.searchFiles("a").map { it.track.name }.filter { it[0].isDigit() })
+        assertEquals(1, found(".flac").size)
+        assertTrue("Titel und Interpret zählen hier nicht", found("anders").isEmpty() && found("beyonce").isEmpty())
+        assertTrue(found("  ").isEmpty())
+    }
+
+    @Test
+    fun `Angaben passen, wenn jedes Wort irgendwo vorkommt`() {
+        assertTrue(LibraryIndex.matches("vu BEYONCE", "Déjà Vu", "Beyoncé", null))
+        assertTrue(!LibraryIndex.matches("vu halo", "Déjà Vu", "Beyoncé"))
+        assertTrue("Ohne Suche passt alles", LibraryIndex.matches(" ", "Déjà Vu"))
+    }
+
+    @Test
     fun `überlappende Ordner zeigen jede Datei einmal`() {
         val folders = listOf(
             MusicFolder("content://a/tree/t", "Musik", listOf(track("A/1.mp3"))),

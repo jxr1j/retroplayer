@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.jxr1j.retroplayer.library.LibraryIndex
 import io.github.jxr1j.retroplayer.library.Track
 import io.github.jxr1j.retroplayer.library.moved
 import io.github.jxr1j.retroplayer.playback.QueueEntry
@@ -56,15 +58,15 @@ import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-/** Eine Zeile für einen Ordner, ein Album oder eine Playlist. Rechts ist Platz für Knöpfe. */
+/** Eine Zeile für einen Ordner, ein Album, eine Playlist oder eine Datei. Rechts ist Platz für Knöpfe. */
 @Composable
-fun ListRow(title: String, detail: String, icon: Symbol, onClick: () -> Unit, detailColor: Color = Skin.textDim, buttons: @Composable () -> Unit) = Row(
+fun ListRow(title: String, detail: String, icon: Symbol, onClick: () -> Unit, detailColor: Color = Skin.textDim, titleColor: Color = Skin.text, buttons: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 50.dp).padding(start = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     SymbolIcon(icon, Modifier.padding(end = 12.dp), 16.dp, Skin.textDim)
     Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
-        Txt(title.uppercase(), size = 13.5.sp, fixed = false)
+        Txt(title, color = titleColor, size = 13.5.sp, fixed = false)
         if (detail.isNotEmpty()) Txt(detail, color = detailColor, size = 11.sp, fixed = false)
     }
     buttons()
@@ -183,10 +185,11 @@ class Picking {
     }
 }
 
-/** Eine Liste zum Umsortieren: Lange drücken und ziehen verschiebt einen Titel. */
+/** Eine Liste zum Umsortieren: Lange drücken und ziehen verschiebt einen Titel. Mit [search] stehen nur passende da, und die Reihenfolge ist fest. */
 @Composable
 fun ReorderableEntries(
     entries: List<QueueEntry>, currentIndex: Int, picking: Picking, onPlay: (Int) -> Unit, onMove: (Int, Int) -> Unit, modifier: Modifier = Modifier, empty: String,
+    search: String = "",
 ) {
     // Während des Ziehens gilt die eigene Reihenfolge, beim Loslassen übernimmt sie der Player.
     // Der Griff behält seine Funktionen vom ersten Zeichnen. Sie dürfen deshalb nur auf Zustände zugreifen, die immer dieselben bleiben.
@@ -208,18 +211,22 @@ fun ReorderableEntries(
     LaunchedEffect(Unit) { if (currentIndex > 2) list.scrollToItem(currentIndex - 2) }
     // Die Auswahl zählt Zeilen. Ändert sich die Liste, stimmt sie nicht mehr.
     LaunchedEffect(entries) { if (picking.rows.isNotEmpty()) picking.finish() }
-    ListWell(modifier, list, empty.takeIf { entries.isEmpty() }) {
-        itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
+    val searching = search.isNotBlank()
+    // Jede Zeile behält ihre Nummer in der ganzen Liste, damit Abspielen und Entfernen den richtigen Titel treffen.
+    val rows = remember(shown, search) { shown.withIndex().filter { (_, it) -> it.entry.matches(search) } }
+    LaunchedEffect(search) { if (searching) list.scrollToItem(0) }
+    ListWell(modifier, list, if (entries.isEmpty()) empty else "Nichts gefunden zu «${search.trim()}».".takeIf { rows.isEmpty() }) {
+        items(rows, key = { (_, item) -> item.key }) { (index, item) ->
             ReorderableItem(reorder, item.key) { dragging ->
                 val actions = listOfNotNull(
-                    CustomAccessibilityAction("Nach oben") { onMove(index, index - 1); true }.takeIf { index > 0 },
-                    CustomAccessibilityAction("Nach unten") { onMove(index, index + 1); true }.takeIf { index < shown.lastIndex },
+                    CustomAccessibilityAction("Nach oben") { onMove(index, index - 1); true }.takeIf { index > 0 && !searching },
+                    CustomAccessibilityAction("Nach unten") { onMove(index, index + 1); true }.takeIf { index < shown.lastIndex && !searching },
                 )
                 TrackRow(
                     index + 1, lineOf(item.entry.title, item.entry.artist), item.entry.durationMs, item.key == playing,
                     { if (picking.active) picking.toggle(index) else onPlay(index) },
                     Modifier.longPressDraggableHandle(
-                        enabled = !picking.active,
+                        enabled = !picking.active && !searching,
                         onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                         onDragStopped = {
                             val from = original.indexOfFirst { it.key == item.key }
@@ -249,6 +256,8 @@ fun ListFooter(entries: List<QueueEntry>, keys: @Composable () -> Unit) = Row(
 @Composable
 fun FooterKey(text: String, onClick: () -> Unit, enabled: Boolean = true, active: Boolean = false, description: String = text) =
     TextKey(text, onClick, Modifier.width(if (text.length > 4) 58.dp else 46.dp).fillMaxHeight(), enabled, active, description = description)
+
+fun QueueEntry.matches(search: String) = LibraryIndex.matches(search, title, artist, album)
 
 private data class NumberedEntry(val key: String, val entry: QueueEntry)
 

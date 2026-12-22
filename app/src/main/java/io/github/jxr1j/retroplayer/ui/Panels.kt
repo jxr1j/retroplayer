@@ -198,7 +198,7 @@ fun AdvancedWindow(
 fun FoldButtons(name: String, fold: Fold, onFold: (Fold) -> Unit, onClose: () -> Unit) {
     WindowButton(Symbol.MINIMIZE, "$name ${if (fold == Fold.ROLLED) "ausklappen" else "einklappen"}") { onFold(if (fold == Fold.ROLLED) Fold.NORMAL else Fold.ROLLED) }
     WindowButton(Symbol.MAXIMIZE, "$name ${if (fold == Fold.LARGE) "verkleinern" else "vergrössern"}") { onFold(if (fold == Fold.LARGE) Fold.NORMAL else Fold.LARGE) }
-    WindowButton(Symbol.CLOSE, "$name schliessen", onClose)
+    WindowButton(Symbol.CLOSE, "$name schliessen", onClick = onClose)
 }
 
 @Composable

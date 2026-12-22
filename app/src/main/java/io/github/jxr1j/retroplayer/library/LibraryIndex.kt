@@ -9,6 +9,9 @@ data class TrackGroup(val key: String, val name: String, val detail: String, val
 /** Ein Unterordner in der Ordneransicht. [tracks] enthält auch alles aus tieferen Ordnern, in Abspielreihenfolge. */
 data class SubFolder(val name: String, val path: String, val tracks: List<Track>)
 
+/** Eine über ihren Dateinamen gefundene Datei. [place] ist der Ordner, etwa «Musik / Alben / Nordwand». */
+data class FileHit(val track: Track, val place: String)
+
 data class FolderContent(val folders: List<SubFolder>, val tracks: List<Track>)
 
 /** Zeigt die Titel nach Name, Album und Interpret und durchsucht sie. Wird bei jeder Änderung neu aufgebaut. */
@@ -29,6 +32,22 @@ class LibraryIndex(folders: List<MusicFolder>) {
         val words = words(text)
         if (words.isEmpty()) return emptyList()
         return searchable.filter { (_, content) -> words.all { it in content } }.map { it.first }
+    }
+
+    private val files: List<Pair<FileHit, String>> by lazy {
+        val shown = all.mapTo(HashSet()) { it.uri }
+        folders.flatMap { folder ->
+            folder.tracks.filter { it.uri in shown }.map { track ->
+                FileHit(track, (listOf(folder.name) + track.path.split('/')).filter { it.isNotEmpty() }.joinToString(" / ")) to fold(track.name)
+            }
+        }.sortedWith(compareBy(NaturalOrder()) { it.first.track.name })
+    }
+
+    /** Dateien, deren Name samt Endung jedes gesuchte Wort enthält. Titel und Interpret zählen hier nicht. */
+    fun searchFiles(text: String): List<FileHit> {
+        val words = words(text)
+        if (words.isEmpty()) return emptyList()
+        return files.filter { (_, name) -> words.all { it in name } }.map { it.first }
     }
 
     private fun groupAlbums(): List<TrackGroup> = all.filter { it.album != null }
@@ -62,6 +81,12 @@ class LibraryIndex(folders: List<MusicFolder>) {
             Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase(Locale.ROOT)
 
         private fun words(text: String) = fold(text).split(' ').filter { it.isNotEmpty() }
+
+        /** Ob jedes Wort von [text] irgendwo in [content] vorkommt. Ohne Wörter passt alles. */
+        fun matches(text: String, vararg content: String?): Boolean {
+            val words = words(text)
+            return words.isEmpty() || fold(content.filterNotNull().joinToString("\n")).let { folded -> words.all { it in folded } }
+        }
 
         /** Alben oder Interpreten, deren Name oder Beschreibung alle gesuchten Wörter enthält. */
         fun filter(groups: List<TrackGroup>, text: String): List<TrackGroup> {

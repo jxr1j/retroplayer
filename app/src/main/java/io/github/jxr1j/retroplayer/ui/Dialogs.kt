@@ -41,7 +41,7 @@ import io.github.jxr1j.retroplayer.playback.Settings
 /** Ein Fenster über allem anderen. */
 @Composable
 fun DialogWindow(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = Dialog(onDismissRequest = onClose) {
-    Window(title.uppercase(), bar = { WindowButton(Symbol.CLOSE, "Schliessen", onClose) }) {
+    Window(title.uppercase(), bar = { WindowButton(Symbol.CLOSE, "Schliessen", onClick = onClose) }) {
         Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp)) { content() }
     }
 }

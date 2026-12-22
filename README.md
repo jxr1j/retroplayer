@@ -15,6 +15,8 @@ Ins Internet geht die App nur, wenn du bei YouTube suchst oder von dort etwas he
   («Als nächstes spielen», «Zu Playlist hinzufügen» usw.).
 - **Liste:** die Warteschlange mit Spielzeiten. Einen Titel gedrückt halten und ziehen sortiert um.
   **ADD** fügt hinzu, **SEL** wählt Titel aus, **REM** entfernt sie, **MISC** speichert die Liste als Playlist.
+- **Lupe** oben im Player: sucht in allen Ordnern nach Dateinamen. Antippen spielt die Treffer ab dieser Datei.
+- **Playlists** lassen sich nach Namen und nach Titeln darin durchsuchen, die Warteschlange über **MISC**.
 - **YouTube:** Titel oder Interpret suchen, unter **LIEDER** (YouTube Music) oder **VIDEOS**. **DOWNLOAD** speichert den
   Ton als M4A in dem Ordner, den du beim ersten Mal wählst. Er läuft im Hintergrund weiter, danach steht der Titel in der Bibliothek.
 - **Regler:** oben die Stelle im Titel, darunter links die Lautstärke des Handys und rechts das Tempo.

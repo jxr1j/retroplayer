@@ -5,13 +5,17 @@ import android.net.Uri
 import androidx.activity.viewModels
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -280,7 +284,7 @@ class MainScreenTest {
         tap("Aktionen für Für unterwegs")
         picture("11-menue")
         compose.onNodeWithText("Umbenennen").performClick()
-        compose.onNode(hasSetTextAction()).performTextReplacement("Zug")
+        compose.onNode(hasSetTextAction() and hasContentDescription("Umbenennen")).performTextReplacement("Zug")
         compose.onNodeWithText("SPEICHERN").performClick()
         compose.waitForIdle()
         assertEquals("Zug", app.playlists.all.value.single().name)
@@ -305,6 +309,86 @@ class MainScreenTest {
         compose.onNodeWithText("LÖSCHEN").performClick()
         compose.waitForIdle()
         assertTrue(app.playlists.all.value.isEmpty())
+    }
+
+    @Test fun `die Lupe oben findet Dateien nach ihrem Namen`() {
+        tap("Datei suchen")
+        compose.onNodeWithText("YUAMP SUCHE").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        picture("19-dateisuche-leer")
+        compose.onNode(hasSetTextAction()).performTextReplacement("01")
+        compose.onAllNodesWithText("01.mp3").assertCountEquals(2)
+        compose.onNodeWithText("Musik / Föhnsturm / Nordwand • 3:35").assertIsDisplayed()
+        picture("20-dateisuche")
+        compose.onNode(hasSetTextAction()).performTextReplacement("eclair")
+        compose.onNodeWithText("Éclair.mp3").assertIsDisplayed()
+        compose.onNodeWithText("Musik • 3:35").assertIsDisplayed()
+        // Der Titel «Seilschaft» heisst als Datei «02.mp3».
+        compose.onNode(hasSetTextAction()).performTextReplacement("seilschaft")
+        compose.onNodeWithText("Keine Datei gefunden zu «seilschaft».").assertIsDisplayed()
+
+        // Nochmals antippen schliesst die Suche, ein Reiter auch.
+        tap("Datei suchen")
+        compose.onNodeWithText("YUAMP BIBLIOTHEK").assertIsDisplayed()
+        tap("Liste einklappen")
+        tap("Datei suchen")
+        compose.onNodeWithText("Dateiname").assertIsDisplayed()
+        tab("Titel")
+        compose.onNodeWithText("YUAMP SUCHE").assertDoesNotExist()
+        compose.onNodeWithText("FÖHNSTURM — SEILSCHAFT").assertIsDisplayed()
+    }
+
+    @Test fun `Playlists und ihre Titel lassen sich durchsuchen`() {
+        val entries = tracks.map(QueueEntry::of)
+        app.playlists.create("Für unterwegs", entries)
+        app.playlists.create("Ruhig", entries.takeLast(1))
+        tab("Playlists")
+        picture("21-playlists")
+        val field = { compose.onNode(hasSetTextAction()) }
+        field().performTextReplacement("ruhig")
+        compose.onNodeWithText("RUHIG").assertIsDisplayed()
+        compose.onNodeWithText("FÜR UNTERWEGS").assertDoesNotExist()
+        field().performTextReplacement("gibtsnicht")
+        compose.onNodeWithText("Nichts gefunden zu «gibtsnicht».").assertIsDisplayed()
+
+        // Auch ein Titel führt zu seiner Playlist, und dort steht er schon herausgesucht.
+        field().performTextReplacement("hinterhof")
+        compose.onNodeWithText("9 Titel · 1 Treffer").assertIsDisplayed()
+        compose.onNodeWithText("FÜR UNTERWEGS").performClick()
+        compose.onNodeWithTag("Zeile Hinterhof").assertIsDisplayed()
+        compose.onNodeWithTag("Zeile Seilschaft").assertDoesNotExist()
+        compose.onNodeWithText("05").assertIsDisplayed()
+        picture("22-playlist-suche")
+
+        // Auswählen und Entfernen treffen auch in der gefilterten Liste den richtigen Titel.
+        field().performTextReplacement("föhnsturm")
+        tap("Auswählen")
+        compose.onNodeWithTag("Zeile Gletschermilch").performClick()
+        tap("Entfernen")
+        compose.waitForIdle()
+        val left = app.playlists.all.value.first { it.name == "Für unterwegs" }.entries.map { it.title }
+        assertEquals(tracks.map { it.title } - "Gletschermilch", left)
+        tap("Suche löschen")
+        compose.onNodeWithTag("Zeile Hinterhof").assertIsDisplayed()
+
+        // Beim Namen gefundene Playlists öffnen sich ganz.
+        tap("Zurück zur Übersicht")
+        field().performTextReplacement("unterwegs")
+        compose.onNodeWithText("FÜR UNTERWEGS").performClick()
+        compose.onNodeWithTag("Zeile Seilschaft").assertIsDisplayed()
+    }
+
+    @Test fun `die Warteschlange lässt sich durchsuchen`() {
+        tab("Liste")
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        tap("Weiteres")
+        compose.onNodeWithText("Liste durchsuchen").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("kassette telefon")
+        compose.onNodeWithTag("Zeile Telefonzelle").assertIsDisplayed()
+        compose.onNodeWithTag("Zeile Pausenplatz").assertDoesNotExist()
+        tap("Suche löschen")
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.onNodeWithTag("Zeile Seilschaft").assertIsDisplayed()
     }
 
     private val hits = listOf(

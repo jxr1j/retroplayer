@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +58,7 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
     var advancedFold by rememberSaveable { mutableStateOf(Fold.NORMAL) }
     var fullscreen by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Long?>(null) }
+    var findingFiles by rememberSaveable { mutableStateOf(false) }
     var editingSpeed by rememberSaveable { mutableStateOf(false) }
     val pickFolder = rememberFolderPicker(app, player)
     val setSpeed = { speed: Int -> app.settings.update { it.withSpeed(speed) } }
@@ -66,6 +68,7 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
 
     // Statt sich zu beenden, geht die App in den Hintergrund. Sonst verlöre sie den Zugriff auf Dateien aus «Öffnen mit».
     BackHandler(onBack = window::minimize)
+    BackHandler(findingFiles) { findingFiles = false }
 
     Column(
         Modifier.fillMaxSize().background(Skin.ground).safeDrawingPadding().imePadding().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -74,8 +77,13 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
         Window(
             "YUAMP v$version",
             bar = {
+                WindowButton(Symbol.SEARCH, "Datei suchen", 13.dp, findingFiles) {
+                    findingFiles = !findingFiles
+                    if (findingFiles && listFold == Fold.ROLLED) listFold = Fold.NORMAL
+                }
+                Spacer(Modifier.width(8.dp))
                 Toggle("ADV", settings.advanced, { on -> app.settings.update { it.copy(advanced = on) } }, Modifier.fillMaxHeight().padding(end = 8.dp), "Erweiterte Funktionen")
-                WindowButton(Symbol.MINIMIZE, "In den Hintergrund", window::minimize)
+                WindowButton(Symbol.MINIMIZE, "In den Hintergrund", onClick = window::minimize)
                 WindowButton(Symbol.MAXIMIZE, "Vollbild") { fullscreen = !fullscreen; window.setFullscreen(fullscreen) }
                 WindowButton(Symbol.CLOSE, "Beenden") { player.stopPlaying(); window.close() }
             },
@@ -95,21 +103,22 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
             AdvancedWindow(ui, settings, app.settings::update, player::exactPosition, player::say, advancedFold, { advancedFold = it })
         }
         Window(
-            when (tab) {
-                Tab.QUEUE -> "YUAMP PLAYLIST"
-                Tab.YOUTUBE -> "YUAMP DOWNLOAD"
+            when {
+                findingFiles -> "YUAMP SUCHE"
+                tab == Tab.QUEUE -> "YUAMP PLAYLIST"
+                tab == Tab.YOUTUBE -> "YUAMP DOWNLOAD"
                 else -> "YUAMP BIBLIOTHEK"
             },
             if (listFold == Fold.ROLLED) Modifier else Modifier.weight(1f),
-            bar = { FoldButtons("Liste", listFold, { listFold = it }) { if (tab == Tab.QUEUE) listFold = Fold.ROLLED else tab = Tab.QUEUE } },
+            bar = { FoldButtons("Liste", listFold, { listFold = it }) { if (findingFiles) findingFiles = false else if (tab == Tab.QUEUE) listFold = Fold.ROLLED else tab = Tab.QUEUE } },
             content = if (listFold == Fold.ROLLED) null else ({
                 Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp)) {
                     KeyGroup(
                         // Breite nach Wortlänge, damit alle Reiter in eine Zeile passen.
-                        Tab.entries.map { GroupKey(it.label, { tab = it }, it.label.length + 2.5f, tab == it, 9.5.sp) },
+                        Tab.entries.map { GroupKey(it.label, { tab = it; findingFiles = false }, it.label.length + 2.5f, tab == it && !findingFiles, 9.5.sp) },
                         Modifier.fillMaxWidth().height(34.dp),
                     )
-                    Browser(app, player, ui, tab, { tab = it }, pickFolder, Modifier.fillMaxWidth().weight(1f))
+                    Browser(app, player, ui, tab, { tab = it }, pickFolder, Modifier.fillMaxWidth().weight(1f), findingFiles)
                 }
             }),
         )

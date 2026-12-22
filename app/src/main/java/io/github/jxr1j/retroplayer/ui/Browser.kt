@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -68,7 +72,11 @@ private sealed interface BrowserDialog {
 }
 
 @Composable
-fun Browser(app: App, player: PlayerViewModel, ui: PlayerUi, tab: Tab, onTab: (Tab) -> Unit, onPickFolder: () -> Unit, modifier: Modifier = Modifier) {
+fun Browser(
+    app: App, player: PlayerViewModel, ui: PlayerUi, tab: Tab, onTab: (Tab) -> Unit, onPickFolder: () -> Unit, modifier: Modifier = Modifier,
+    /** Statt des Reiters [tab] die Suche nach Dateinamen zeigen. */
+    findingFiles: Boolean = false,
+) {
     var dialog by remember { mutableStateOf<BrowserDialog?>(null) }
     val actions = remember(player) { BrowserActions(player) { dialog = it } }
     val library by app.library.state.collectAsStateWithLifecycle()
@@ -77,7 +85,7 @@ fun Browser(app: App, player: PlayerViewModel, ui: PlayerUi, tab: Tab, onTab: (T
     val saved = rememberSaveableStateHolder()
 
     Column(modifier, Arrangement.spacedBy(8.dp)) {
-        saved.SaveableStateProvider(tab) {
+        if (findingFiles) FileSearch(index, library, ui, actions) else saved.SaveableStateProvider(tab) {
             when (tab) {
                 Tab.QUEUE -> QueueTab(app, playlists, ui, actions, onTab, onPickFolder)
                 Tab.FOLDERS -> FolderTab(app, library, ui, actions, onPickFolder)
@@ -115,9 +123,12 @@ fun Browser(app: App, player: PlayerViewModel, ui: PlayerUi, tab: Tab, onTab: (T
 private fun ColumnScope.QueueTab(app: App, playlists: List<Playlist>, ui: PlayerUi, actions: BrowserActions, onTab: (Tab) -> Unit, onPickFolder: () -> Unit) {
     val picking = remember { Picking() }
     val player = actions.player
+    val search = rememberTextFieldState()
+    var searching by rememberSaveable { mutableStateOf(false) }
+    if (searching) SearchField(search, "Liste durchsuchen", focused = true) { searching = false }
     ReorderableEntries(
         ui.queue, ui.index, picking, player::jumpTo, player::moveInQueue, Modifier.fillMaxWidth().weight(1f),
-        "Die Warteschlange ist leer.\n\nTippe unter «Ordner» auf einen Ordner, um ihn abzuspielen.",
+        "Die Warteschlange ist leer.\n\nTippe unter «Ordner» auf einen Ordner, um ihn abzuspielen.", search.text.toString(),
     )
     ListFooter(ui.queue) {
         FooterKey("+ ADD", {
@@ -141,8 +152,9 @@ private fun ColumnScope.QueueTab(app: App, playlists: List<Playlist>, ui: Player
                     "Weiteres",
                     listOf(
                         MenuAction("Als Playlist speichern") { actions.show(BrowserDialog.NewPlaylist(ui.queue)) },
+                        MenuAction("Liste durchsuchen") { searching = true },
                         MenuAction("Ordner neu einlesen") { app.library.rescanAll(); player.say("Die Ordner werden neu eingelesen.") },
-                    ).drop(if (ui.queue.isEmpty()) 1 else 0),
+                    ).drop(if (ui.queue.isEmpty()) 2 else 0),
                 ),
             )
         }, description = "Weiteres")
@@ -210,7 +222,7 @@ private fun ColumnScope.FolderTab(app: App, library: LibraryState, ui: PlayerUi,
 /** Antippen spielt den Ordner, der Pfeil rechts öffnet ihn. */
 @Composable
 private fun FolderLine(name: String, detail: String, tracks: List<Track>, actions: BrowserActions, remove: MenuAction? = null, warn: Boolean = false, onOpen: () -> Unit) =
-    ListRow(name, detail, Symbol.FOLDER, { if (tracks.isEmpty()) actions.player.say("In «$name» ist keine abspielbare Musik.") else actions.play(tracks) }, detailColor = if (warn) Skin.orange else Skin.textDim) {
+    ListRow(name.uppercase(), detail, Symbol.FOLDER, { if (tracks.isEmpty()) actions.player.say("In «$name» ist keine abspielbare Musik.") else actions.play(tracks) }, detailColor = if (warn) Skin.orange else Skin.textDim) {
         RowButton(Symbol.MENU, "Aktionen für $name", {
             if (tracks.isEmpty() && remove != null) actions.show(BrowserDialog.Menu(name, listOf(remove)))
             else actions.trackMenu(name, tracks, listOfNotNull(remove))
@@ -253,7 +265,7 @@ private fun ColumnScope.GroupTab(
 
 private fun LazyListScope.groupRows(groups: List<TrackGroup>, icon: Symbol, actions: BrowserActions, onOpen: (TrackGroup) -> Unit) =
     itemsIndexed(groups, key = { _, group -> group.key }) { _, group ->
-        ListRow(group.name, group.detail.ifEmpty { titles(group.tracks.size) }, icon, { onOpen(group) }) {
+        ListRow(group.name.uppercase(), group.detail.ifEmpty { titles(group.tracks.size) }, icon, { onOpen(group) }) {
             RowButton(Symbol.PLAY, "${group.name} abspielen", { actions.play(group.tracks) })
             RowButton(Symbol.MENU, "Aktionen für ${group.name}", { actions.trackMenu(group.name, group.tracks) })
         }
@@ -263,13 +275,17 @@ private fun LazyListScope.groupRows(groups: List<TrackGroup>, icon: Symbol, acti
 private fun ColumnScope.PlaylistTab(app: App, playlists: List<Playlist>, ui: PlayerUi, actions: BrowserActions) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val playlist = playlists.find { it.id == open }
+    val search = rememberTextFieldState()
+    val text = search.text.toString()
     if (playlist != null) {
-        SubHeader(playlist.name, { open = null }, { actions.player.play(playlist.entries) }.takeIf { playlist.entries.isNotEmpty() })
+        SubHeader(playlist.name, { open = null; search.clearText() }, { actions.player.play(playlist.entries) }.takeIf { playlist.entries.isNotEmpty() })
         val picking = remember(open) { Picking() }
+        if (playlist.entries.isNotEmpty()) SearchField(search, "In dieser Playlist suchen")
         ReorderableEntries(
             playlist.entries, playlist.entries.indexOfFirst { it.uri == ui.uri }, picking,
             { actions.player.play(playlist.entries, it) }, { from, to -> app.playlists.move(playlist.id, from, to) },
             Modifier.fillMaxWidth().weight(1f), "Diese Playlist ist leer.\n\nFüge Titel über das Menü mit den drei Punkten hinzu.",
+            text,
         )
         val delete = {
             actions.show(BrowserDialog.Confirm("Playlist löschen", "«${playlist.name}» löschen? Die Dateien bleiben auf dem Handy.", "Löschen") { app.playlists.delete(playlist.id) })
@@ -280,9 +296,20 @@ private fun ColumnScope.PlaylistTab(app: App, playlists: List<Playlist>, ui: Pla
         return
     }
     TextKey("NEUE PLAYLIST", { actions.show(BrowserDialog.NewPlaylist(emptyList())) }, Modifier.fillMaxWidth().height(38.dp))
-    ListWell(Modifier.fillMaxWidth().weight(1f), empty = "Noch keine Playlist gespeichert.".takeIf { playlists.isEmpty() }) {
-        itemsIndexed(playlists, key = { _, it -> it.id }) { _, it ->
-            ListRow(it.name, titles(it.entries.size), Symbol.NOTE, { open = it.id }) {
+    if (playlists.isNotEmpty()) SearchField(search, "Playlist oder Titel suchen")
+    // Eine Playlist passt über ihren Namen oder über Titel, die darin stehen.
+    val found = remember(playlists, text) {
+        playlists.map { it to if (text.isBlank() || LibraryIndex.matches(text, it.name)) null else it.entries.count { entry -> entry.matches(text) } }.filter { (_, hits) -> hits != 0 }
+    }
+    val empty = if (playlists.isEmpty()) "Noch keine Playlist gespeichert." else "Nichts gefunden zu «${text.trim()}».".takeIf { found.isEmpty() }
+    ListWell(Modifier.fillMaxWidth().weight(1f), empty = empty) {
+        items(found, key = { (it, _) -> it.id }) { (it, hits) ->
+            val openIt = {
+                // Über den Namen gefunden, soll sie ganz erscheinen, über einen Titel gleich mit diesem.
+                if (hits == null) search.clearText()
+                open = it.id
+            }
+            ListRow(it.name.uppercase(), titles(it.entries.size) + if (hits == null) "" else " · $hits Treffer", Symbol.NOTE, openIt) {
                 RowButton(Symbol.PLAY, "${it.name} abspielen", { if (it.entries.isEmpty()) actions.player.say("«${it.name}» ist leer.") else actions.player.play(it.entries) })
                 RowButton(Symbol.MENU, "Aktionen für ${it.name}", {
                     actions.menu(
@@ -301,11 +328,37 @@ private fun ColumnScope.PlaylistTab(app: App, playlists: List<Playlist>, ui: Pla
 }
 
 @Composable
-private fun SearchField(state: TextFieldState, hint: String) {
+private fun SearchField(state: TextFieldState, hint: String, focused: Boolean = false, onClose: (() -> Unit)? = null) {
     val focus = LocalFocusManager.current
-    InputField(state, hint, Modifier.fillMaxWidth(), KeyboardOptions(imeAction = ImeAction.Search), hint, onSubmit = focus::clearFocus) {
-        if (state.text.isEmpty()) SymbolIcon(Symbol.SEARCH, Modifier.padding(horizontal = 12.dp), 15.dp, Skin.textDim)
-        else RowButton(Symbol.CLOSE, "Suche löschen", { state.clearText(); focus.clearFocus() }, iconSize = 12.dp)
+    val field = remember { FocusRequester() }
+    if (focused) LaunchedEffect(Unit) { field.requestFocus() }
+    InputField(state, hint, Modifier.fillMaxWidth().focusRequester(field), KeyboardOptions(imeAction = ImeAction.Search), hint, onSubmit = focus::clearFocus) {
+        if (state.text.isEmpty() && onClose == null) SymbolIcon(Symbol.SEARCH, Modifier.padding(horizontal = 12.dp), 15.dp, Skin.textDim)
+        else RowButton(Symbol.CLOSE, "Suche löschen", { state.clearText(); focus.clearFocus(); onClose?.invoke() }, iconSize = 12.dp)
+    }
+}
+
+/** Sucht in allen Ordnern nach Dateinamen. Antippen spielt die Treffer ab dieser Datei. */
+@Composable
+private fun ColumnScope.FileSearch(index: LibraryIndex, library: LibraryState, ui: PlayerUi, actions: BrowserActions) {
+    val search = rememberTextFieldState()
+    val text = search.text.toString()
+    SearchField(search, "Dateiname", focused = true)
+    val hits = remember(index, text) { index.searchFiles(text) }
+    val empty = when {
+        hits.isNotEmpty() -> null
+        library.folders.isEmpty() -> EMPTY_LIBRARY
+        text.isBlank() -> "Durchsucht die Dateinamen in allen Ordnern."
+        else -> "Keine Datei gefunden zu «${text.trim()}»."
+    }
+    ListWell(Modifier.fillMaxWidth().weight(1f), empty = empty) {
+        itemsIndexed(hits, key = { _, hit -> hit.track.uri }) { at, (track, place) ->
+            val length = track.tags?.durationMs?.takeIf { it > 0 }?.let { " • ${formatTime(it)}" }.orEmpty()
+            // Der Dateiname steht da, wie er ist, nicht in Grossbuchstaben.
+            ListRow(track.name, place + length, Symbol.NOTE, { actions.play(hits.map { it.track }, at) }, titleColor = if (track.uri == ui.uri) Skin.lime else Skin.text) {
+                RowButton(Symbol.MENU, "Aktionen für ${track.name}", { actions.trackMenu(track.name, listOf(track)) })
+            }
+        }
     }
 }
 

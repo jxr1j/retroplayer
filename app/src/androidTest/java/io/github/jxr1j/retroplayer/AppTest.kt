@@ -74,6 +74,12 @@ class AppTest {
         find(By.pkg(app.packageName).text("3 Titel"))
         assertEquals("Der Zugriff muss einen Neustart überstehen", 1, app.contentResolver.persistedUriPermissions.count { it.isReadPermission })
 
+        find(By.desc("Datei suchen")).click()
+        find(By.clazz("android.widget.EditText")).text = "abendr"
+        find(By.text("03 Abendrot.mp3"))
+        find(By.textContains("Blechtest / Abend"))
+        find(By.desc("Datei suchen")).click()
+
         find(By.pkg(app.packageName).text("BLECHTEST")).click()
         find(By.desc("Läuft"))
         find(By.text("WAV"))
