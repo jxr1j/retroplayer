@@ -184,11 +184,11 @@ private fun ColumnScope.FolderTab(app: App, library: LibraryState, ui: PlayerUi,
 @Composable
 private fun FolderLine(name: String, detail: String, tracks: List<Track>, actions: BrowserActions, remove: MenuAction? = null, warn: Boolean = false, onOpen: () -> Unit) =
     ListRow(name, detail, { if (tracks.isEmpty()) actions.player.say("In «$name» ist keine abspielbare Musik.") else actions.play(tracks) }, icon = Pixels.FOLDER, detailColor = if (warn) Retro.warning else Retro.listDim) {
-        RowButton(Pixels.MENU, "Aktionen für $name", {
+        RowButton(Symbol.MENU, "Aktionen für $name", {
             if (tracks.isEmpty() && remove != null) actions.show(BrowserDialog.Menu(name, listOf(remove)))
             else actions.trackMenu(name, tracks, listOfNotNull(remove))
         })
-        RowButton(Pixels.OPEN, "$name öffnen", onOpen)
+        RowButton(Symbol.OPEN, "$name öffnen", onOpen)
     }
 
 @Composable
@@ -227,8 +227,8 @@ private fun ColumnScope.GroupTab(
 private fun LazyListScope.groupRows(groups: List<TrackGroup>, icon: Pixels, actions: BrowserActions, onOpen: (TrackGroup) -> Unit) =
     itemsIndexed(groups, key = { _, group -> group.key }) { _, group ->
         ListRow(group.name, group.detail.ifEmpty { titles(group.tracks.size) }, { onOpen(group) }, icon = icon) {
-            RowButton(Pixels.PLAY, "${group.name} abspielen", { actions.play(group.tracks) })
-            RowButton(Pixels.MENU, "Aktionen für ${group.name}", { actions.trackMenu(group.name, group.tracks) })
+            RowButton(Symbol.PLAY, "${group.name} abspielen", { actions.play(group.tracks) })
+            RowButton(Symbol.MENU, "Aktionen für ${group.name}", { actions.trackMenu(group.name, group.tracks) })
         }
     }
 
@@ -249,8 +249,8 @@ private fun ColumnScope.PlaylistTab(app: App, playlists: List<Playlist>, ui: Pla
     ListWell(Modifier.fillMaxWidth().weight(1f), empty = "Noch keine Playlist gespeichert.".takeIf { playlists.isEmpty() }) {
         itemsIndexed(playlists, key = { _, it -> it.id }) { _, it ->
             ListRow(it.name, titles(it.entries.size), { open = it.id }, icon = Pixels.NOTE) {
-                RowButton(Pixels.PLAY, "${it.name} abspielen", { if (it.entries.isEmpty()) actions.player.say("«${it.name}» ist leer.") else actions.player.play(it.entries) })
-                RowButton(Pixels.MENU, "Aktionen für ${it.name}", {
+                RowButton(Symbol.PLAY, "${it.name} abspielen", { if (it.entries.isEmpty()) actions.player.say("«${it.name}» ist leer.") else actions.player.play(it.entries) })
+                RowButton(Symbol.MENU, "Aktionen für ${it.name}", {
                     actions.menu(
                         it.name, it.entries,
                         listOf(
@@ -271,7 +271,7 @@ private fun SearchField(state: TextFieldState, hint: String) {
     val focus = LocalFocusManager.current
     RetroTextField(state, hint, Modifier.fillMaxWidth(), KeyboardOptions(imeAction = ImeAction.Search), hint, onSubmit = focus::clearFocus) {
         if (state.text.isEmpty()) PixelIcon(Pixels.SEARCH, Modifier.padding(horizontal = 14.dp), 16.dp, Retro.labelDim)
-        else RowButton(Pixels.CLOSE, "Suche löschen", { state.clearText(); focus.clearFocus() }, iconSize = 12.dp)
+        else RowButton(Symbol.CLOSE, "Suche löschen", { state.clearText(); focus.clearFocus() }, iconSize = 12.dp)
     }
 }
 

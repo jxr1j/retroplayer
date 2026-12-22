@@ -43,7 +43,7 @@ fun RetroDialog(title: String, onClose: () -> Unit, content: @Composable () -> U
     Column(Modifier.fillMaxWidth().bevel().padding(4.dp)) {
         Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Label(title.uppercase(), Modifier.weight(1f), Retro.ledOn, 12.sp)
-            MetalButton(onClose, Modifier.height(40.dp).padding(2.dp), "Schliessen") { PixelIcon(Pixels.CLOSE, Modifier.padding(horizontal = 10.dp), 12.dp) }
+            MetalButton(onClose, Modifier.height(40.dp).padding(2.dp), "Schliessen") { SymbolIcon(Symbol.CLOSE, Modifier.padding(horizontal = 10.dp), 12.dp) }
         }
         content()
     }
@@ -58,7 +58,7 @@ fun ActionMenu(title: String, actions: List<MenuAction>, onClose: () -> Unit) = 
     Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ScreenText(title, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), maxLines = 2)
         for (action in actions) {
-            MetalButton({ onClose(); action.run() }, Modifier.fillMaxWidth().height(50.dp)) { ScreenText(action.label, color = Retro.label) }
+            MetalButton({ onClose(); action.run() }, Modifier.fillMaxWidth().height(50.dp)) { ButtonText(action.label, size = 17.sp, fixed = false) }
         }
     }
 }
@@ -111,8 +111,8 @@ fun PlaylistPicker(playlists: List<Playlist>, onClose: () -> Unit, onPick: (Play
         items(playlists, key = { it.id }) { playlist ->
             MetalButton({ onClose(); onPick(playlist) }, Modifier.fillMaxWidth().height(50.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ScreenText(playlist.name, Modifier.weight(1f), Retro.label)
-                    ScreenText(titles(playlist.entries.size), color = Retro.labelDim, size = 17.sp)
+                    ButtonText(playlist.name, Modifier.weight(1f), size = 17.sp, fixed = false)
+                    ButtonText(titles(playlist.entries.size), color = Retro.labelDim, size = 14.sp, fixed = false)
                 }
             }
         }

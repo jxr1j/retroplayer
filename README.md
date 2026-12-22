@@ -33,4 +33,4 @@ App pro Ordner. Auch WMA 1, WMA Pro und WMA Lossless gehen nicht, sie werden mit
 
 ## Lizenz
 GPL-3.0, vorgegeben durch die Decoder-Bibliothek [NextLib](https://github.com/anilbeesetti/nextlib).
-Die Schriften Silkscreen und VT323 stehen unter der [SIL Open Font License](docs/lizenzen).
+Die Schriften Barlow, Silkscreen und VT323 stehen unter der [SIL Open Font License](docs/lizenzen).

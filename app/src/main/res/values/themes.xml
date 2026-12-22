@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="metal_dark">#FF24272B</color>
+    <color name="matte_black">#FF151515</color>
     <style name="Theme.Blechklang" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/metal_dark</item>
+        <item name="android:windowBackground">@color/matte_black</item>
     </style>
 </resources>

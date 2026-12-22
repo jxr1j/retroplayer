@@ -24,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -53,7 +52,7 @@ fun MainScreen(app: App, player: PlayerViewModel, onLeave: () -> Unit) {
     BackHandler(onBack = onLeave)
 
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Retro.face, Retro.faceBottom))).safeDrawingPadding().imePadding().padding(horizontal = 8.dp),
+        Modifier.fillMaxSize().background(Retro.face).safeDrawingPadding().imePadding().padding(horizontal = 8.dp),
         Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -66,7 +65,7 @@ fun MainScreen(app: App, player: PlayerViewModel, onLeave: () -> Unit) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(3.dp)) {
             for (entry in Tab.entries) {
                 // Breite nach Wortlänge, damit alle Reiter in eine Zeile passen.
-                TextButton(entry.label, { tab = entry }, Modifier.weight(entry.label.length + 2f).height(38.dp), active = tab == entry, size = 9.sp)
+                TextButton(entry.label, { tab = entry }, Modifier.weight(entry.label.length + 2f).height(38.dp), active = tab == entry, size = 11.sp)
             }
         }
         Browser(app, player, ui, tab, Modifier.fillMaxWidth().weight(1f))
@@ -86,8 +85,8 @@ fun MainScreen(app: App, player: PlayerViewModel, onLeave: () -> Unit) {
 fun SubHeader(title: String, onBack: () -> Unit, onPlay: (() -> Unit)?) {
     BackHandler(onBack = onBack)
     Row(Modifier.fillMaxWidth().height(44.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        MetalButton(onBack, Modifier.width(52.dp).fillMaxHeight(), "Zurück zur Übersicht") { PixelIcon(Pixels.BACK) }
+        MetalButton(onBack, Modifier.width(52.dp).fillMaxHeight(), "Zurück zur Übersicht") { SymbolIcon(Symbol.BACK) }
         ScreenText(title, Modifier.weight(1f), Retro.label, 22.sp)
-        if (onPlay != null) MetalButton(onPlay, Modifier.width(52.dp).fillMaxHeight(), "Alles abspielen") { PixelIcon(Pixels.PLAY) }
+        if (onPlay != null) MetalButton(onPlay, Modifier.width(52.dp).fillMaxHeight(), "Alles abspielen") { SymbolIcon(Symbol.PLAY) }
     }
 }

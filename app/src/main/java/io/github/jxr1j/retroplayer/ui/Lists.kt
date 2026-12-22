@@ -77,10 +77,10 @@ fun ListRow(
 
 /** Flacher Knopf am Ende einer Zeile. */
 @Composable
-fun RowButton(icon: Pixels, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconSize: Dp = 16.dp) = Box(
+fun RowButton(icon: Symbol, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconSize: Dp = 16.dp) = Box(
     modifier.width(44.dp).height(54.dp).clickable(onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
     Alignment.Center,
-) { PixelIcon(icon, size = iconSize, color = Retro.labelDim) }
+) { SymbolIcon(icon, size = iconSize, color = Retro.labelDim) }
 
 /** Dunkles Fenster mit einer Liste und einem Rollbalken. */
 @Composable
@@ -136,7 +136,7 @@ private val SCROLL_THUMB = 44.dp
 fun LazyListScope.trackRows(tracks: List<Track>, playingUri: String?, detail: (Track) -> String, onPlay: (Int) -> Unit, onMenu: (Track) -> Unit) =
     itemsIndexed(tracks, key = { _, track -> track.uri }) { index, track ->
         ListRow(track.title, detail(track), { onPlay(index) }, icon = Pixels.NOTE, current = track.uri == playingUri) {
-            RowButton(Pixels.MENU, "Aktionen für ${track.title}", { onMenu(track) })
+            RowButton(Symbol.MENU, "Aktionen für ${track.title}", { onMenu(track) })
         }
     }
 
@@ -175,7 +175,7 @@ fun ReorderableEntries(
                     item.entry.title, item.entry.artist.orEmpty(), { onPlay(index) },
                     Modifier.then(if (dragging) Modifier.bevel() else Modifier).semantics { customActions = actions }, current = item.key == playing,
                 ) {
-                    RowButton(Pixels.CLOSE, "${item.entry.title} entfernen", { onRemove(index) }, iconSize = 12.dp)
+                    RowButton(Symbol.CLOSE, "${item.entry.title} entfernen", { onRemove(index) }, iconSize = 12.dp)
                     Box(
                         Modifier.width(48.dp).height(54.dp).draggableHandle(
                             onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
@@ -186,7 +186,7 @@ fun ReorderableEntries(
                             },
                         ).testTag("Griff ${item.entry.title}"),
                         Alignment.Center,
-                    ) { PixelIcon(Pixels.HANDLE, size = 18.dp, color = Retro.label) }
+                    ) { SymbolIcon(Symbol.HANDLE, size = 18.dp, color = Retro.label) }
                 }
             }
         }

@@ -57,24 +57,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.jxr1j.retroplayer.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Farben und Schriften: gebürstetes dunkles Metall, eine grün leuchtende Anzeige und bernsteinfarbene Lämpchen. */
+/** Farben und Schriften: ein mattschwarzes Gehäuse, eine grün leuchtende Anzeige und bernsteinfarbene Lämpchen. */
 object Retro {
-    val face = Color(0xFF3C4147)
-    val faceTop = Color(0xFF484E55)
-    val faceBottom = Color(0xFF33383D)
-    val light = Color(0xFF6C747D)
-    val dark = Color(0xFF16181A)
-    val groove = Color(0xFF1E2124)
+    // Matt heisst: fast kein Verlauf und nur schmale, gedämpfte Kanten.
+    val face = Color(0xFF151515)
+    val faceTop = Color(0xFF1E1E1E)
+    val faceBottom = Color(0xFF191919)
+    val light = Color(0xFF484848)
+    val dark = Color(0xFF000000)
+    val groove = Color(0xFF0C0C0C)
 
     val label = Color(0xFFC4CAD0)
     val labelDim = Color(0xFF8D959D)
 
-    val well = Color(0xFF111315)
+    val well = Color(0xFF0A0A0A)
     val wellSelected = Color(0xFF1A2A20)
     val listText = Color(0xFFDDE1E4)
     val listDim = Color(0xFF8F989F)
@@ -88,6 +90,7 @@ object Retro {
     val ledOff = Color(0xFF4A3A1C)
     val warning = Color(0xFFFF9A7A)
 
+    val button = FontFamily(Font(R.font.barlow_medium))
     val small = FontFamily(Font(R.font.silkscreen))
     val screen = FontFamily(Font(R.font.vt323))
 }
@@ -100,6 +103,13 @@ fun Label(
 ) = BasicText(
     text, modifier, TextStyle(color = color, fontFamily = Retro.small, fontSize = size.unscaled(), textAlign = align),
     maxLines = 1, overflow = TextOverflow.Clip, softWrap = false,
+)
+
+/** Glatte Schrift auf Knöpfen. Wie [Label] wächst sie nicht mit, ausser bei Texten mit Platz ([fixed] = false). */
+@Composable
+fun ButtonText(text: String, modifier: Modifier = Modifier, color: Color = Retro.label, size: TextUnit = 13.sp, fixed: Boolean = true) = BasicText(
+    text, modifier, TextStyle(color = color, fontFamily = Retro.button, fontSize = if (fixed) size.unscaled() else size, letterSpacing = 0.03.em),
+    maxLines = 1, overflow = TextOverflow.Ellipsis,
 )
 
 @Composable
@@ -162,9 +172,9 @@ fun MetalButton(
 }
 
 @Composable
-fun TextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, size: TextUnit = 11.sp) =
+fun TextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, size: TextUnit = 13.sp) =
     MetalButton(onClick, modifier, enabled = enabled, active = active) {
-        Label(text.uppercase(), Modifier.padding(horizontal = 6.dp), if (active) Retro.ledOn else Retro.label, size)
+        ButtonText(text.uppercase(), Modifier.padding(horizontal = 4.dp), if (active) Retro.ledOn else Retro.label, size)
     }
 
 /** Knopf für − und +. Gedrückt halten wiederholt den Schritt. */
@@ -199,7 +209,7 @@ fun StepButton(symbol: String, description: String, onStep: () -> Unit, modifier
                 onClick { step(); true }
             },
         contentAlignment = Alignment.Center,
-    ) { Label(symbol, Modifier.offset(y = if (pressed) 1.dp else 0.dp), size = 18.sp) }
+    ) { ButtonText(symbol, Modifier.offset(y = if (pressed) 1.dp else 0.dp), size = 26.sp) }
 }
 
 /** Kleines Lämpchen. */
@@ -233,7 +243,7 @@ fun ToggleSwitch(label: String, on: Boolean, onChange: (Boolean) -> Unit, modifi
             val lever = Size(size.width / 2, size.height - 4.dp.toPx())
             translate(left = if (on) size.width / 2 - 2.dp.toPx() else 2.dp.toPx(), top = 2.dp.toPx()) {
                 drawBevel(raised = true, face = null, edge = 2.dp, area = lever)
-                for (i in 0..2) drawRect(Retro.dark, Offset(lever.width / 2 + (i - 1) * 4.dp.toPx() - 1, lever.height * 0.28f), Size(1.dp.toPx(), lever.height * 0.44f))
+                for (i in 0..2) drawRect(Retro.light, Offset(lever.width / 2 + (i - 1) * 4.dp.toPx() - 1, lever.height * 0.28f), Size(1.dp.toPx(), lever.height * 0.44f))
             }
         },
     )
@@ -348,7 +358,7 @@ fun Fader(value: Int, range: Int, onChange: (Int) -> Unit, description: String, 
                 val width = minOf(size.width - 4.dp.toPx(), 24.dp.toPx())
                 translate(left = middle - width / 2, top = y) {
                     drawBevel(raised = true, face = null, edge = 1.5.dp, area = Size(width, thumb))
-                    drawRect(if (value == 0) Retro.dark else Retro.ledOn, Offset(4.dp.toPx(), thumb / 2 - 0.75.dp.toPx()), Size(width - 8.dp.toPx(), 1.5.dp.toPx()))
+                    drawRect(if (value == 0) Retro.labelDim else Retro.ledOn, Offset(4.dp.toPx(), thumb / 2 - 0.75.dp.toPx()), Size(width - 8.dp.toPx(), 1.5.dp.toPx()))
                 }
             },
     )

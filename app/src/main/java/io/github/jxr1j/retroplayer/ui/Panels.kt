@@ -58,7 +58,7 @@ fun TempoPanel(speed: Int, onSpeed: (Int) -> Unit, onStep: (Int) -> Unit, onEdit
     val reset = { onSpeed(Settings.NORMAL_SPEED) }
     Panel(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StepButton("-", "Langsamer um 0.01", { onStep(-1) }, Modifier.width(46.dp).height(42.dp))
+            StepButton("−", "Langsamer um 0.01", { onStep(-1) }, Modifier.width(46.dp).height(42.dp))
             MetalSlider(
                 value = fraction(speed, Settings.MIN_SPEED, Settings.MAX_SPEED),
                 onChange = { onSpeed(valueAt(it, Settings.MIN_SPEED, Settings.MAX_SPEED)) },
@@ -109,7 +109,7 @@ fun AdvancedPanel(
                 MetalButton({ open = tab.takeIf { it != open } }, Modifier.weight(1f).height(36.dp), "${tab.label}${if (inUse) ", aktiv" else ""}", active = tab == open) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Led(inUse)
-                        Label(tab.label.uppercase(), size = 11.sp)
+                        ButtonText(tab.label.uppercase())
                     }
                 }
             }
@@ -130,7 +130,7 @@ private fun SoundControls(settings: Settings, onChange: ((Settings) -> Settings)
         Label(if (settings.keepPitch) "" else "KASSETTE", Modifier.weight(1f), Retro.ledOn, align = TextAlign.End)
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StepButton("-", "Einen Halbton tiefer", { onChange { it.withSemitones(it.semitones - 1) } }, Modifier.width(46.dp).height(42.dp))
+        StepButton("−", "Einen Halbton tiefer", { onChange { it.withSemitones(it.semitones - 1) } }, Modifier.width(46.dp).height(42.dp))
         MetalSlider(
             value = fraction(settings.semitones, -Settings.MAX_SEMITONES, Settings.MAX_SEMITONES),
             onChange = { at -> onChange { it.withSemitones(valueAt(at, -Settings.MAX_SEMITONES, Settings.MAX_SEMITONES)) } },
@@ -181,9 +181,9 @@ private fun PointButton(name: String, positionMs: Long?, description: String, en
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Led(positionMs != null)
-                Label(name, size = 14.sp)
+                ButtonText(name, size = 16.sp)
             }
-            ScreenText(positionMs?.let(::formatTimeExact) ?: "–:––", color = if (positionMs != null) Retro.ledOn else Retro.labelDim, size = 20.sp, fixed = true)
+            ButtonText(positionMs?.let(::formatTimeExact) ?: "–:––", color = if (positionMs != null) Retro.ledOn else Retro.labelDim, size = 16.sp)
         }
     }
 
@@ -191,7 +191,7 @@ private fun PointButton(name: String, positionMs: Long?, description: String, en
 private fun EqualizerControls(settings: Settings, onChange: ((Settings) -> Settings) -> Unit) = Column(Modifier.height(CONTROLS_HEIGHT), Arrangement.spacedBy(6.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (preset in EqPreset.entries) {
-            TextButton(preset.label, { onChange { it.copy(equalizer = preset.gains) } }, Modifier.weight(1f).height(34.dp), active = settings.equalizer == preset.gains, size = 10.sp)
+            TextButton(preset.label, { onChange { it.copy(equalizer = preset.gains) } }, Modifier.weight(1f).height(34.dp), active = settings.equalizer == preset.gains, size = 12.sp)
         }
     }
     Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -213,25 +213,25 @@ private val CONTROLS_HEIGHT = 124.dp
 /** Zufall, Zurück, Wiedergabe, Weiter, Wiederholen: ganz unten, wo der Daumen hinkommt. */
 @Composable
 fun Transport(ui: PlayerUi, player: PlayerViewModel, modifier: Modifier = Modifier) = Row(modifier.height(62.dp), Arrangement.spacedBy(6.dp)) {
-    ModeButton(Pixels.SHUFFLE, "Zufall", if (ui.shuffle) "ein" else "aus", ui.shuffle, player::toggleShuffle, Modifier.weight(0.9f))
-    MetalButton(player::previous, Modifier.weight(1f).fillMaxHeight(), "Zurück") { PixelIcon(Pixels.PREVIOUS, size = 24.dp) }
+    ModeButton(Symbol.SHUFFLE, "Zufall", if (ui.shuffle) "ein" else "aus", ui.shuffle, player::toggleShuffle, Modifier.weight(0.9f))
+    MetalButton(player::previous, Modifier.weight(1f).fillMaxHeight(), "Zurück") { SymbolIcon(Symbol.PREVIOUS, size = 24.dp) }
     MetalButton(player::togglePlay, Modifier.weight(1.5f).fillMaxHeight(), if (ui.isPlaying) "Pause" else "Wiedergabe") {
-        PixelIcon(if (ui.isPlaying) Pixels.PAUSE else Pixels.PLAY, size = 28.dp, color = Retro.lcdGlow)
+        SymbolIcon(if (ui.isPlaying) Symbol.PAUSE else Symbol.PLAY, size = 28.dp, color = Retro.lcdGlow)
     }
-    MetalButton(player::next, Modifier.weight(1f).fillMaxHeight(), "Weiter") { PixelIcon(Pixels.NEXT, size = 24.dp) }
+    MetalButton(player::next, Modifier.weight(1f).fillMaxHeight(), "Weiter") { SymbolIcon(Symbol.NEXT, size = 24.dp) }
     val (icon, state) = when (ui.repeatMode) {
-        Player.REPEAT_MODE_ALL -> Pixels.REPEAT to "alle"
-        Player.REPEAT_MODE_ONE -> Pixels.REPEAT_ONE to "einer"
-        else -> Pixels.REPEAT to "aus"
+        Player.REPEAT_MODE_ALL -> Symbol.REPEAT to "alle"
+        Player.REPEAT_MODE_ONE -> Symbol.REPEAT_ONE to "einer"
+        else -> Symbol.REPEAT to "aus"
     }
     ModeButton(icon, "Wiederholen", state, ui.repeatMode != Player.REPEAT_MODE_OFF, player::cycleRepeat, Modifier.weight(0.9f))
 }
 
 @Composable
-private fun ModeButton(icon: Pixels, name: String, state: String, on: Boolean, onClick: () -> Unit, modifier: Modifier) =
+private fun ModeButton(icon: Symbol, name: String, state: String, on: Boolean, onClick: () -> Unit, modifier: Modifier) =
     MetalButton(onClick, modifier.fillMaxHeight(), "$name: $state") {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PixelIcon(icon, size = 24.dp, color = if (on) Retro.ledOn else Retro.label)
+            SymbolIcon(icon, size = 24.dp, color = if (on) Retro.ledOn else Retro.label)
             Led(on)
         }
     }
