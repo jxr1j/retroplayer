@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.doubleClick
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -31,6 +30,7 @@ import io.github.jxr1j.retroplayer.MainActivity
 import io.github.jxr1j.retroplayer.library.MusicFolder
 import io.github.jxr1j.retroplayer.library.Tags
 import io.github.jxr1j.retroplayer.library.Track
+import io.github.jxr1j.retroplayer.playback.EqCurve
 import io.github.jxr1j.retroplayer.playback.EqPreset
 import io.github.jxr1j.retroplayer.playback.Loop
 import io.github.jxr1j.retroplayer.playback.QueueEntry
@@ -95,7 +95,7 @@ class MainScreenTest {
         val player: PlayerViewModel by activity.viewModels()
         val queue = tracks.map(QueueEntry::of)
         player.mutableUi.value = PlayerUi(
-            queue[index].uri, queue[index].title, queue[index].artist, isPlaying, 215_000, 320_000, 44_100, 2, queue, index, true, Player.REPEAT_MODE_ALL, volume = 11, maxVolume = 15,
+            queue[index].uri, queue[index].title, queue[index].artist, isPlaying, 215_000, 2_412_000, 96_000, 2, 24, "FLAC", queue, index, true, Player.REPEAT_MODE_ALL, volume = 11, maxVolume = 15,
         )
     }
 
@@ -127,13 +127,11 @@ class MainScreenTest {
         app.settings.update { it.copy(advanced = true, equalizer = EqPreset.ROCK.gains, speed = 125) }
         compose.mainClock.advanceTimeBy(700)
         compose.onNodeWithContentDescription("Gespielt 1:23").assertExists()
-        compose.onNodeWithContentDescription("EQ, aktiv").performClick()
-        compose.mainClock.advanceTimeBy(300)
         tab("Liste")
         compose.mainClock.advanceTimeBy(300)
         val image = picture("12-spektrum")
         // Links unter der Zeit müssen Balken leuchten.
-        val bright = (50 until 400 step 4).sumOf { x -> (260 until 370 step 4).count { y -> android.graphics.Color.green(image.getPixel(x, y)) > 150 } }
+        val bright = (70 until 400 step 4).sumOf { x -> (310 until 410 step 4).count { y -> android.graphics.Color.green(image.getPixel(x, y)) > 150 } }
         assertTrue("Leuchtende Punkte: $bright", bright > 200)
     }
 
@@ -145,10 +143,14 @@ class MainScreenTest {
         return image
     }
 
-    /** Zieht einen Titel am Griff, Schritt für Schritt wie ein Finger. */
+    /** Hält einen Titel gedrückt und zieht ihn, Schritt für Schritt wie ein Finger. */
     private fun drag(title: String, rows: Float) {
-        val handle = compose.onNodeWithTag("Griff $title", useUnmergedTree = true)
-        handle.performTouchInput { down(center) }
+        compose.onNodeWithTag("Zeile $title").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset(0f, 1f))
+        }
+        compose.waitForIdle()
         repeat(20) {
             compose.onRoot().performTouchInput { moveBy(Offset(0f, rows * 1.05f * TRACK_ROW.toPx() / 20)) }
             compose.waitForIdle()
@@ -164,18 +166,19 @@ class MainScreenTest {
     @Test fun `alle Ansichten lassen sich öffnen`() {
         picture("1-ordner")
         tap("Musik öffnen")
-        compose.onNodeWithText("Föhnsturm").assertIsDisplayed()
+        compose.onNodeWithText("FÖHNSTURM").assertIsDisplayed()
         picture("2-unterordner")
         tab("Titel")
-        compose.onNodeWithText("1. Föhnsturm - Aufbruch vor Sonnenaufgang").assertIsDisplayed()
+        compose.onNodeWithText("FÖHNSTURM — AUFBRUCH VOR SONNENAUFGANG").assertIsDisplayed()
         picture("3-titel")
         tab("Alben")
-        compose.onNodeWithText("Nordwand").performClick()
-        compose.onNodeWithText("2. Seilschaft").assertIsDisplayed()
+        compose.onNodeWithText("NORDWAND").performClick()
+        compose.onNodeWithText("SEILSCHAFT").assertIsDisplayed()
         picture("4-album")
         tab("Interpreten")
-        compose.onNodeWithText("Kassette 90").assertIsDisplayed()
+        compose.onNodeWithText("KASSETTE 90").assertIsDisplayed()
         tab("Liste")
+        compose.onNodeWithText("09 TRACKS — 32:15").assertIsDisplayed()
         picture("5-liste")
         tab("Playlists")
         compose.onNodeWithText("Noch keine Playlist gespeichert.").assertIsDisplayed()
@@ -184,8 +187,8 @@ class MainScreenTest {
     @Test fun `die Suche findet Titel ohne Akzente`() {
         tab("Titel")
         compose.onNode(hasSetTextAction()).performTextReplacement("eclair")
-        compose.onNodeWithText("1. Zoë & Çelik - Éclair").assertIsDisplayed()
-        compose.onNodeWithText("Seilschaft", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("ZOË & ÇELIK — ÉCLAIR").assertIsDisplayed()
+        compose.onNodeWithText("SEILSCHAFT", substring = true).assertDoesNotExist()
         picture("6-suche")
         compose.onNode(hasSetTextAction()).performTextReplacement("gibtsnicht")
         compose.onNodeWithText("Nichts gefunden zu «gibtsnicht».").assertIsDisplayed()
@@ -194,6 +197,7 @@ class MainScreenTest {
     @Test fun `ADV blendet die erweiterten Funktionen ein und aus und behält ihre Werte`() {
         compose.onNodeWithText("TONHÖHE BEIBEHALTEN").assertDoesNotExist()
         tap("Erweiterte Funktionen")
+        tap("TON")
         tap("Einen Halbton höher")
         tap("Einen Halbton höher")
         compose.onNodeWithContentDescription("Tonhöhe beibehalten").performClick()
@@ -201,20 +205,26 @@ class MainScreenTest {
         assertEquals(2, app.settings.state.value.semitones)
         assertFalse(app.settings.state.value.keepPitch)
 
-        compose.onNode(hasContentDescription("EQ")).performClick()
-        compose.onNodeWithText("ROCK").performClick()
+        tap("EQ")
+        compose.onNodeWithText("PRESETS").performClick()
+        compose.onNodeWithText("Rock").performClick()
         assertEquals(EqPreset.ROCK.gains, app.settings.state.value.equalizer)
+        tap("Lautstärke ausgleichen")
+        assertEquals(EqCurve(EqPreset.ROCK.gains, auto = false), app.settings.state.value.audibleEqualizer())
+        tap("Equalizer")
+        assertEquals("ON ausgeschaltet", EqCurve.NEUTRAL, app.settings.state.value.audibleEqualizer())
+        tap("Equalizer")
         picture("8-adv-eq")
 
         app.settings.update { it.copy(loop = Loop(tracks[2].uri, 40_000, 81_500)) }
-        compose.onNode(hasContentDescription("A-B, aktiv")).performClick()
+        tap("A-B, aktiv")
         picture("9-adv-ab")
 
         tap("Erweiterte Funktionen")
         compose.onNodeWithText("LÖSCHEN").assertDoesNotExist()
         val off = app.settings.state.value
         assertEquals(1f, off.playbackParameters().pitch)
-        assertEquals(EqPreset.NORMAL.gains, off.audibleEqualizer())
+        assertEquals(EqCurve.NEUTRAL, off.audibleEqualizer())
         assertEquals(2, off.semitones)
         assertTrue(off.loop != null)
     }
@@ -248,7 +258,8 @@ class MainScreenTest {
 
     @Test fun `Playlist speichern umbenennen und löschen`() {
         tab("Liste")
-        compose.onNodeWithText("ALS PLAYLIST SPEICHERN").performClick()
+        tap("Weiteres")
+        compose.onNodeWithText("Als Playlist speichern").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("Für unterwegs")
         compose.onNodeWithText("SPEICHERN").performClick()
         compose.waitForIdle()
@@ -263,20 +274,53 @@ class MainScreenTest {
         compose.waitForIdle()
         assertEquals("Zug", app.playlists.all.value.single().name)
 
-        compose.onNodeWithText("Zug").performClick()
+        compose.onNodeWithText("ZUG").performClick()
         fun order() = app.playlists.all.value.single().entries.take(4).map { it.title.substringBefore(' ') }
         drag("Aufbruch vor Sonnenaufgang", rows = 2f)
         assertEquals(listOf("Seilschaft", "Der", "Aufbruch", "Gletschermilch"), order())
         // Nochmals derselbe Griff: Er darf nicht von der alten Stelle ausgehen.
         drag("Aufbruch vor Sonnenaufgang", rows = -1f)
         assertEquals(listOf("Seilschaft", "Aufbruch", "Der", "Gletschermilch"), order())
-        tap("Seilschaft entfernen")
-        assertEquals(tracks.size - 1, app.playlists.all.value.single().entries.size)
+        tap("Auswählen")
+        compose.onNodeWithTag("Zeile Seilschaft").performClick()
+        compose.onNodeWithTag("Zeile Gletschermilch").performClick()
+        picture("13-auswahl")
+        tap("Entfernen")
+        assertEquals(listOf("Aufbruch", "Der", "Hinterhof", "Kaugummiautomat"), order())
+        assertEquals(tracks.size - 2, app.playlists.all.value.single().entries.size)
         tap("Zurück zur Übersicht")
         tap("Aktionen für Zug")
         compose.onNodeWithText("Löschen").performClick()
         compose.onNodeWithText("LÖSCHEN").performClick()
         compose.waitForIdle()
         assertTrue(app.playlists.all.value.isEmpty())
+    }
+
+    @Test fun `die Fenster lassen sich einklappen vergrössern und schliessen`() {
+        tap("Erweiterte Funktionen")
+        compose.onNodeWithText("PRESETS").assertIsDisplayed()
+        tap("Erweitertes Fenster einklappen")
+        compose.onNodeWithText("PRESETS").assertDoesNotExist()
+        compose.onNodeWithText("YUAMP EQUALIZER").assertIsDisplayed()
+        tap("EQ")
+        compose.onNodeWithText("PRESETS").assertIsDisplayed()
+
+        tap("Liste vergrössern")
+        compose.onNodeWithContentDescription("Position").assertDoesNotExist()
+        tap("Wiedergabe")
+        picture("14-liste-gross")
+        tap("Liste verkleinern")
+        compose.onNodeWithContentDescription("Position").assertIsDisplayed()
+
+        compose.onNodeWithText("YUAMP BIBLIOTHEK").assertIsDisplayed()
+        tap("Liste schliessen")
+        compose.onNodeWithText("YUAMP PLAYLIST").assertIsDisplayed()
+        tap("Liste schliessen")
+        compose.onNodeWithText("LISTE").assertDoesNotExist()
+        tap("Liste ausklappen")
+        compose.onNodeWithText("LISTE").assertIsDisplayed()
+
+        tap("Erweitertes Fenster schliessen")
+        assertFalse(app.settings.state.value.advanced)
     }
 }

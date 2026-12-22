@@ -8,6 +8,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.github.jxr1j.retroplayer.ui.AppWindow
 import io.github.jxr1j.retroplayer.ui.MainScreen
 import io.github.jxr1j.retroplayer.ui.PlayerViewModel
 
@@ -17,7 +21,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
-        setContent { MainScreen(application as App, player, onLeave = { moveTaskToBack(true) }) }
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty().substringBefore('-')
+        setContent { MainScreen(application as App, player, version, window = AppControls()) }
         // Nach dem Drehen oder aus der Liste der letzten Apps soll dieselbe Datei nicht nochmals starten.
         val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!again) openFile(intent)
@@ -37,5 +42,19 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         player.connect()
+    }
+
+    private inner class AppControls : AppWindow {
+        override fun minimize() {
+            moveTaskToBack(true)
+        }
+
+        override fun setFullscreen(on: Boolean) {
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (on) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+        }
+
+        override fun close() = finishAndRemoveTask()
     }
 }

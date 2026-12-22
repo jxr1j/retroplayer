@@ -36,6 +36,11 @@ data class Settings(
     val semitones: Int = 0,
     /** Verstärkung pro Frequenzband in Dezibel, siehe [Equalizer.FREQUENCIES]. */
     val equalizer: List<Int> = EqPreset.NORMAL.gains,
+    val equalizerOn: Boolean = true,
+    /** Gleicht die Lautstärke aus, damit der Equalizer nicht übersteuert. */
+    val equalizerAuto: Boolean = true,
+    /** Lautstärke vor dem Equalizer in Dezibel. */
+    val preamp: Int = 0,
     val loop: Loop? = null,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
@@ -47,7 +52,7 @@ data class Settings(
         return PlaybackParameters(rate, cassette * 2f.pow(semitones / 12f))
     }
 
-    fun audibleEqualizer(): List<Int> = if (advanced) equalizer else EqPreset.NORMAL.gains
+    fun audibleEqualizer(): EqCurve = if (advanced && equalizerOn) EqCurve(equalizer, preamp, equalizerAuto) else EqCurve.NEUTRAL
 
     /** Die Schleife, wenn sie für den Titel [uri] gerade wirken soll. */
     fun audibleLoop(uri: String?): Loop? = loop?.takeIf { advanced && it.isComplete && it.uri == uri }

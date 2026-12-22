@@ -263,7 +263,7 @@ class PlaybackTest {
         val done = CountDownLatch(1)
         lateinit var player: ExoPlayer
         instrumentation.runOnMainSync {
-            val equalizer = Equalizer().apply { gains = settings.audibleEqualizer() }
+            val equalizer = Equalizer().apply { curve = settings.audibleEqualizer() }
             player = PlayerFactory.create(app, SoundChain(equalizer, SpectrumTap(), TeeAudioProcessor(heard)))
             player.playbackParameters = settings.playbackParameters()
             player.addListener(SkipBrokenTracks(player) { heard.skipped += it })

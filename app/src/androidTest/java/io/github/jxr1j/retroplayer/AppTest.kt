@@ -67,9 +67,10 @@ class AppTest {
         find(By.pkg(app.packageName).text("3 Titel"))
         assertEquals("Der Zugriff muss einen Neustart überstehen", 1, app.contentResolver.persistedUriPermissions.count { it.isReadPermission })
 
-        find(By.pkg(app.packageName).text("Blechtest")).click()
+        find(By.pkg(app.packageName).text("BLECHTEST")).click()
         find(By.desc("Läuft"))
-        find(By.text("128")) // Kilobit pro Sekunde der Testdatei
+        find(By.text("WAV"))
+        find(By.textContains("16-BIT / 8KHZ  •  128 KBPS  •  MONO"))
         withController { assertEquals(3, mediaItemCount) }
 
         assertScreenIsDrawnBetweenSystemBars()
@@ -164,23 +165,26 @@ class AppTest {
     private fun assertVolumeSliderMovesThePhonesVolume() {
         val audio = app.getSystemService(AudioManager::class.java)
         val slider = find(By.desc("Lautstärke")).visibleBounds
-        for (place in listOf(0.25f, 0.75f)) {
+        // Weit auseinander, damit die Stufe von vorher nie zufällig schon passt.
+        for (place in listOf(0.9f, 0.2f, 0.6f)) {
+            val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val expected = Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * place)
+            assertTrue("Die Probe muss etwas ändern", abs(before - expected) > 1)
             device.click(slider.left + (slider.width() * place).toInt(), slider.centerY())
-            val expected = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * place
-            waitFor("Lautstärke bei $place") { abs(audio.getStreamVolume(AudioManager.STREAM_MUSIC) - expected) <= 2 }
+            waitFor("Lautstärke $expected statt $before") { abs(audio.getStreamVolume(AudioManager.STREAM_MUSIC) - expected) <= 1 }
         }
     }
 
     private fun assertScreenIsDrawnBetweenSystemBars() {
         val bars = app.getSystemService(WindowManager::class.java).maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
-        val title = find(By.text("YUAMP")).visibleBounds
+        val title = find(By.textStartsWith("YUAMP v")).visibleBounds
         val play = find(By.desc("Pause")).visibleBounds
         assertTrue("Titelzeile $title unter der Statusleiste $bars", title.top >= bars.top)
         assertTrue("Bedienung $play über der Navigationsleiste $bars", play.bottom <= device.displayHeight - bars.bottom)
         val screen = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
         // Leuchtendes Grün gibt es im oberen Drittel nur auf dem Display.
         val points = (0 until screen.width step 3).flatMap { x -> (0 until screen.height / 3 step 3).map { y -> screen.getPixel(x, y) } }
-        val glowing = points.count { Color.green(it) > 200 && Color.red(it) < 140 }
+        val glowing = points.count { Color.green(it) > 200 && Color.blue(it) < 60 }
         assertTrue("Leuchtende Punkte: $glowing von ${points.size}", glowing > points.size / 200)
     }
 

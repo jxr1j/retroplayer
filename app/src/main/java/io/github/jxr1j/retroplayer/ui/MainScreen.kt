@@ -24,62 +24,93 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jxr1j.retroplayer.App
 
-enum class Tab(val label: String) { QUEUE("Liste"), FOLDERS("Ordner"), TITLES("Titel"), ALBUMS("Alben"), ARTISTS("Interpreten"), PLAYLISTS("Playlists") }
+enum class Tab(val label: String) { QUEUE("LISTE"), FOLDERS("ORDNER"), TITLES("TITEL"), ALBUMS("ALBEN"), ARTISTS("INTERPRETEN"), PLAYLISTS("PLAYLISTS") }
 
-/** Der ganze Bildschirm: Anzeige oben, Liste in der Mitte, Bedienung unten beim Daumen. */
+/** Was die Knöpfe in der Titelleiste des Players mit der App selbst tun. */
+interface AppWindow {
+    /** In den Hintergrund, die Musik spielt weiter. */
+    fun minimize()
+
+    /** Mit oder ohne die Leisten von Android. */
+    fun setFullscreen(on: Boolean)
+
+    /** Schliesst die App ganz. */
+    fun close()
+}
+
+/** Der ganze Bildschirm: Player, erweiterte Funktionen und Liste als drei Fenster untereinander. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MainScreen(app: App, player: PlayerViewModel, onLeave: () -> Unit) {
+fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWindow) {
     val ui by player.ui.collectAsStateWithLifecycle()
     val position by player.position.collectAsStateWithLifecycle()
     val message by player.message.collectAsStateWithLifecycle()
     val settings by app.settings.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.FOLDERS) }
+    var listFold by rememberSaveable { mutableStateOf(Fold.NORMAL) }
+    var advancedFold by rememberSaveable { mutableStateOf(Fold.NORMAL) }
+    var fullscreen by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Long?>(null) }
     var editingSpeed by rememberSaveable { mutableStateOf(false) }
-    val typing = WindowInsets.isImeVisible
+    val pickFolder = rememberFolderPicker(app, player)
     val setSpeed = { speed: Int -> app.settings.update { it.withSpeed(speed) } }
 
+    // Mit offener Tastatur oder grosser Liste bleiben vom Player nur Titelleiste und Tasten.
+    val compact = WindowInsets.isImeVisible || listFold == Fold.LARGE
+
     // Statt sich zu beenden, geht die App in den Hintergrund. Sonst verlöre sie den Zugriff auf Dateien aus «Öffnen mit».
-    BackHandler(onBack = onLeave)
+    BackHandler(onBack = window::minimize)
 
     Column(
-        Modifier.fillMaxSize().background(Retro.face).safeDrawingPadding().imePadding().padding(horizontal = 8.dp),
-        Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxSize().background(Skin.ground).safeDrawingPadding().imePadding().padding(horizontal = 8.dp, vertical = 4.dp),
+        Arrangement.spacedBy(7.dp),
     ) {
-        Row(Modifier.fillMaxWidth().height(36.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            GoldLines(Modifier.weight(1f))
-            Label("YUAMP", size = 16.sp)
-            GoldLines(Modifier.weight(1f))
-            ToggleSwitch("ADV", settings.advanced, { on -> app.settings.update { it.copy(advanced = on) } }, Modifier.fillMaxHeight(), "Erweiterte Funktionen")
-        }
-        PlayerDisplay(ui, preview ?: position, message, settings, app.spectrum, player::setVolume, Modifier.fillMaxWidth().semantics { if (message != null) liveRegion = LiveRegionMode.Polite })
-        PositionSlider(ui, position, settings, { preview = it }, player::seekTo, Modifier.fillMaxWidth().height(28.dp))
-        TitleBar(if (tab == Tab.QUEUE) "WARTESCHLANGE" else "BIBLIOTHEK")
-
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(3.dp)) {
-            for (entry in Tab.entries) {
-                // Breite nach Wortlänge, damit alle Reiter in eine Zeile passen.
-                TextButton(entry.label, { tab = entry }, Modifier.weight(entry.label.length + 2f).height(38.dp), active = tab == entry, lamp = tab == entry, size = 11.sp)
+        Window(
+            "YUAMP v$version",
+            bar = {
+                Toggle("ADV", settings.advanced, { on -> app.settings.update { it.copy(advanced = on) } }, Modifier.fillMaxHeight().padding(end = 8.dp), "Erweiterte Funktionen")
+                WindowButton(Symbol.MINIMIZE, "In den Hintergrund", window::minimize)
+                WindowButton(Symbol.MAXIMIZE, "Vollbild") { fullscreen = !fullscreen; window.setFullscreen(fullscreen) }
+                WindowButton(Symbol.CLOSE, "Beenden") { player.stopPlaying(); window.close() }
+            },
+        ) {
+            if (!compact) {
+                Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 9.dp)) {
+                    PlayerDisplay(ui, preview ?: position, message, app.spectrum, Modifier.fillMaxWidth())
+                    PositionSlider(ui, position, settings, { preview = it }, player::seekTo, Modifier.padding(top = 3.dp).fillMaxWidth().height(28.dp))
+                    VolumeAndTempo(ui, settings.speed, player::setVolume, setSpeed, Modifier.fillMaxWidth().height(30.dp))
+                    TempoRow(settings.speed, setSpeed, { step -> app.settings.update { it.withSpeed(it.speed + step) } }, { editingSpeed = true }, Modifier.padding(top = 4.dp).fillMaxWidth().height(34.dp))
+                }
+                Seam()
             }
+            Transport(ui, player, pickFolder, Modifier.padding(horizontal = 12.dp, vertical = 9.dp).fillMaxWidth())
         }
-        Browser(app, player, ui, tab, Modifier.fillMaxWidth().weight(1f))
-
-        if (!typing) {
-            TempoPanel(settings.speed, setSpeed, { step -> app.settings.update { it.withSpeed(it.speed + step) } }, { editingSpeed = true })
-            if (settings.advanced) AdvancedPanel(ui, settings, app.settings::update, player::exactPosition, player::say)
-            Transport(ui, player, Modifier.fillMaxWidth().padding(bottom = 6.dp))
+        if (settings.advanced && !compact) {
+            AdvancedWindow(ui, settings, app.settings::update, player::exactPosition, player::say, advancedFold, { advancedFold = it })
         }
+        Window(
+            if (tab == Tab.QUEUE) "YUAMP PLAYLIST" else "YUAMP BIBLIOTHEK",
+            if (listFold == Fold.ROLLED) Modifier else Modifier.weight(1f),
+            bar = { FoldButtons("Liste", listFold, { listFold = it }) { if (tab == Tab.QUEUE) listFold = Fold.ROLLED else tab = Tab.QUEUE } },
+            content = if (listFold == Fold.ROLLED) null else ({
+                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp)) {
+                    KeyGroup(
+                        // Breite nach Wortlänge, damit alle Reiter in eine Zeile passen.
+                        Tab.entries.map { GroupKey(it.label, { tab = it }, it.label.length + 2.5f, tab == it, 9.5.sp) },
+                        Modifier.fillMaxWidth().height(34.dp),
+                    )
+                    Browser(app, player, ui, tab, { tab = it }, pickFolder, Modifier.fillMaxWidth().weight(1f))
+                }
+            }),
+        )
     }
-    // Bewusst hier und nicht im Tempo-Feld: Das verschwindet, sobald die Tastatur erscheint.
+    // Bewusst hier und nicht in der Tempo-Zeile: Die verschwindet, sobald die Tastatur erscheint.
     if (editingSpeed) SpeedDialog(settings.speed, { editingSpeed = false }, setSpeed)
 }
 
@@ -87,9 +118,9 @@ fun MainScreen(app: App, player: PlayerViewModel, onLeave: () -> Unit) {
 @Composable
 fun SubHeader(title: String, onBack: () -> Unit, onPlay: (() -> Unit)?) {
     BackHandler(onBack = onBack)
-    Row(Modifier.fillMaxWidth().height(44.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        MetalButton(onBack, Modifier.width(52.dp).fillMaxHeight(), "Zurück zur Übersicht") { SymbolIcon(Symbol.BACK) }
-        ScreenText(title, Modifier.weight(1f), Retro.label, 22.sp)
-        if (onPlay != null) MetalButton(onPlay, Modifier.width(52.dp).fillMaxHeight(), "Alles abspielen") { SymbolIcon(Symbol.PLAY) }
+    Row(Modifier.fillMaxWidth().height(38.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Key(onBack, Modifier.width(46.dp).fillMaxHeight(), "Zurück zur Übersicht") { SymbolIcon(Symbol.BACK, size = 15.dp) }
+        Txt(title.uppercase(), Modifier.weight(1f), size = 15.sp, weight = FontWeight.SemiBold, fixed = false)
+        if (onPlay != null) Key(onPlay, Modifier.width(46.dp).fillMaxHeight(), "Alles abspielen") { SymbolIcon(Symbol.PLAY, size = 15.dp) }
     }
 }

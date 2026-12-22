@@ -1,6 +1,7 @@
 package io.github.jxr1j.retroplayer.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -9,10 +10,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,16 +25,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -44,7 +48,7 @@ fun PositionSlider(ui: PlayerUi, positionMs: Long, settings: Settings, onPreview
     var dragged by remember { mutableStateOf<Float?>(null) }
     val duration = ui.durationMs
     val loop = settings.loop?.takeIf { settings.advanced && it.uri == ui.uri }
-    MetalSlider(
+    Slider(
         value = dragged ?: if (duration > 0) positionMs.toFloat() / duration else 0f,
         onChange = { dragged = it; onPreview((it * duration).toLong()) },
         description = "Position",
@@ -61,213 +65,270 @@ fun PositionSlider(ui: PlayerUi, positionMs: Long, settings: Settings, onPreview
     )
 }
 
-/** Die Geschwindigkeit, immer sichtbar. [onEdit] öffnet die Eingabe als Zahl. */
+/** Links die Lautstärke des Handys, rechts das Tempo. */
 @Composable
-fun TempoPanel(speed: Int, onSpeed: (Int) -> Unit, onStep: (Int) -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier) {
-    val reset = { onSpeed(Settings.NORMAL_SPEED) }
-    Panel("TEMPO", modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StepButton("−", "Langsamer um 0.01", { onStep(-1) }, Modifier.width(46.dp).height(42.dp))
-            MetalSlider(
-                value = fraction(speed, Settings.MIN_SPEED, Settings.MAX_SPEED),
-                onChange = { onSpeed(valueAt(it, Settings.MIN_SPEED, Settings.MAX_SPEED)) },
-                description = "Tempo", valueText = Settings.formatSpeed(speed) + " fach",
-                modifier = Modifier.weight(1f).height(42.dp),
-                tint = Retro.heat(fraction(speed, Settings.MIN_SPEED, Settings.MAX_SPEED)),
-                marks = listOf(fraction(Settings.NORMAL_SPEED, Settings.MIN_SPEED, Settings.MAX_SPEED)),
-                onDoubleTap = reset,
-            )
-            StepButton("+", "Schneller um 0.01", { onStep(1) }, Modifier.width(46.dp).height(42.dp))
-            Box(
-                Modifier.width(78.dp).height(42.dp).bevel(raised = false, face = Retro.lcd)
-                    .combinedClickable(
-                        remember { MutableInteractionSource() }, indication = null,
-                        onClickLabel = "Tempo als Zahl eingeben", onDoubleClick = reset, onClick = onEdit,
-                    )
-                    .semantics { contentDescription = "Tempo ${Settings.formatSpeed(speed)} fach" },
-                Alignment.Center,
-            ) { ScreenText(Settings.formatSpeed(speed) + "×", color = Retro.lcdGlow, size = 26.sp, fixed = true) }
+fun VolumeAndTempo(ui: PlayerUi, speed: Int, onVolume: (Int) -> Unit, onSpeed: (Int) -> Unit, modifier: Modifier = Modifier) =
+    Row(modifier, Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+        Box {
+            SymbolIcon(Symbol.SPEAKER, size = 14.dp, color = Skin.textDim)
+            SymbolIcon(Symbol.SPEAKER_WAVES, size = 14.dp, color = Skin.textDim)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (preset in SPEED_PRESETS) {
-                TextButton(Settings.formatSpeed(preset), { onSpeed(preset) }, Modifier.weight(1f).height(34.dp), active = speed == preset, lamp = speed == preset)
-            }
-        }
+        VolumeSlider(ui, onVolume, Modifier.weight(1f).fillMaxHeight())
+        SymbolIcon(Symbol.BARS, size = 13.dp, color = Skin.textDim)
+        Spacer(Modifier.width(3.dp))
+        SymbolIcon(Symbol.DIAL, size = 14.dp, color = Skin.textDim)
+        Slider(
+            value = fraction(speed, Settings.MIN_SPEED, Settings.MAX_SPEED),
+            onChange = { onSpeed(valueAt(it, Settings.MIN_SPEED, Settings.MAX_SPEED)) },
+            description = "Tempo", valueText = Settings.formatSpeed(speed) + " fach",
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            onDoubleTap = { onSpeed(Settings.NORMAL_SPEED) },
+        )
+        SymbolIcon(Symbol.GAUGE, size = 14.dp, color = Skin.textDim)
     }
+
+@Composable
+private fun VolumeSlider(ui: PlayerUi, onVolume: (Int) -> Unit, modifier: Modifier) {
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val level = if (ui.maxVolume > 0) ui.volume.toFloat() / ui.maxVolume else 0f
+    val set = { to: Float -> Math.round(to * ui.maxVolume).let { if (it != ui.volume) onVolume(it) } }
+    Slider(
+        value = dragged ?: level,
+        onChange = { dragged = it; set(it) },
+        description = "Lautstärke", valueText = "${Math.round(level * 100)} Prozent",
+        modifier = modifier, enabled = ui.maxVolume > 0,
+        onFinished = { dragged = null }, onTap = set,
+    )
+}
+
+/** Das Tempo auf 0.01 genau, dazu vier feste Werte. [onEdit] öffnet die Eingabe als Zahl. */
+@Composable
+fun TempoRow(speed: Int, onSpeed: (Int) -> Unit, onStep: (Int) -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(6.dp)) {
+    TextKey("−", { onStep(-1) }, Modifier.width(38.dp).fillMaxHeight(), size = 17.sp, description = "Langsamer um 0.01")
+    Box(
+        Modifier.width(62.dp).fillMaxHeight().well()
+            .combinedClickable(
+                remember { MutableInteractionSource() }, indication = null,
+                onClickLabel = "Tempo als Zahl eingeben", onDoubleClick = { onSpeed(Settings.NORMAL_SPEED) }, onClick = onEdit,
+            )
+            .semantics { contentDescription = "Tempo ${Settings.formatSpeed(speed)} fach" },
+        Alignment.Center,
+    ) { Txt(Settings.formatSpeed(speed) + "×", color = Skin.lime, size = 15.sp, weight = FontWeight.SemiBold) }
+    TextKey("+", { onStep(1) }, Modifier.width(38.dp).fillMaxHeight(), size = 17.sp, description = "Schneller um 0.01")
+    KeyGroup(
+        SPEED_PRESETS.map { preset -> GroupKey(Settings.formatSpeed(preset), { onSpeed(preset) }, 1f, speed == preset, 11.5.sp) },
+        Modifier.weight(1f).fillMaxHeight(),
+    )
 }
 
 private val SPEED_PRESETS = listOf(75, 100, 125, 150)
 
-private enum class AdvancedTab(val label: String, val title: String) { SOUND("Ton", "TONHÖHE"), LOOP("A-B", "A-B-SCHLEIFE"), EQUALIZER("EQ", "EQUALIZER") }
-
-/** Die erweiterten Funktionen hinter dem Schalter ADV. Nochmals auf den Reiter tippen klappt das Feld zu. */
+/** Die Tasten, daneben Zufall und Wiederholen als Schalter. */
 @Composable
-fun AdvancedPanel(
-    ui: PlayerUi, settings: Settings, onChange: ((Settings) -> Settings) -> Unit, exactPosition: () -> Long, onMessage: (String) -> Unit, modifier: Modifier = Modifier,
-) {
-    var open by rememberSaveable { mutableStateOf<AdvancedTab?>(AdvancedTab.SOUND) }
-    Panel(open?.title ?: "ADV", modifier) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (tab in AdvancedTab.entries) {
-                val inUse = when (tab) {
-                    AdvancedTab.SOUND -> !settings.keepPitch || settings.semitones != 0
-                    AdvancedTab.LOOP -> settings.audibleLoop(ui.uri) != null
-                    AdvancedTab.EQUALIZER -> settings.equalizer.any { it != 0 }
-                }
-                MetalButton(
-                    { open = tab.takeIf { it != open } }, Modifier.weight(1f).height(36.dp), "${tab.label}${if (inUse) ", aktiv" else ""}", active = tab == open, lamp = inUse,
-                ) { ButtonText(tab.label.uppercase()) }
-            }
-            EqualizerCurve(settings.equalizer, Modifier.weight(1.9f).height(36.dp))
+fun Transport(ui: PlayerUi, player: PlayerViewModel, onEject: () -> Unit, modifier: Modifier = Modifier) = Row(modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+    KeyGroup(
+        listOf(
+            GroupKey("Zurück", player::previous) { SymbolIcon(Symbol.PREVIOUS, size = 19.dp) },
+            GroupKey("Wiedergabe", player::resume) { SymbolIcon(Symbol.PLAY, size = 16.dp) },
+            GroupKey("Pause", player::togglePause) { SymbolIcon(Symbol.PAUSE, size = 16.dp) },
+            GroupKey("Stopp", player::stopPlaying) { SymbolIcon(Symbol.STOP, size = 16.dp) },
+            GroupKey("Weiter", player::next) { SymbolIcon(Symbol.NEXT, size = 19.dp) },
+        ),
+        Modifier.weight(5f).fillMaxHeight(),
+    )
+    Spacer(Modifier.width(7.dp))
+    Key(onEject, Modifier.weight(1f).fillMaxHeight(), "Ordner wählen") { SymbolIcon(Symbol.EJECT, size = 16.dp) }
+    Spacer(Modifier.width(10.dp))
+    Column {
+        Toggle("SHUFFLE", ui.shuffle, { player.toggleShuffle() }, Modifier.weight(1f), "Zufall", size = 10.5.sp)
+        val (repeat, label) = when (ui.repeatMode) {
+            Player.REPEAT_MODE_ALL -> "alle" to "REPEAT"
+            Player.REPEAT_MODE_ONE -> "einer" to "REPEAT 1"
+            else -> "aus" to "REPEAT"
         }
-        when (open) {
-            AdvancedTab.SOUND -> SoundControls(settings, onChange)
-            AdvancedTab.LOOP -> LoopControls(ui, settings, onChange, exactPosition, onMessage)
-            AdvancedTab.EQUALIZER -> EqualizerControls(settings, onChange)
-            null -> Unit
-        }
+        Toggle(label, ui.repeatMode != Player.REPEAT_MODE_OFF, { player.cycleRepeat() }, Modifier.weight(1f), "Wiederholen", repeat, 10.5.sp)
     }
+    Spacer(Modifier.width(7.dp))
+    SymbolIcon(Symbol.APERTURE, size = 20.dp, color = Skin.textDim)
+}
+
+/** Wie gross ein Fenster gerade ist. */
+enum class Fold { NORMAL, ROLLED, LARGE }
+
+private enum class AdvancedTab(val label: String, val title: String) { SOUND("TON", "YUAMP TONHÖHE"), LOOP("A-B", "YUAMP A-B"), EQUALIZER("EQ", "YUAMP EQUALIZER") }
+
+/** Das Fenster hinter dem Schalter ADV. */
+@Composable
+fun AdvancedWindow(
+    ui: PlayerUi, settings: Settings, onChange: ((Settings) -> Settings) -> Unit, exactPosition: () -> Long, onMessage: (String) -> Unit,
+    fold: Fold, onFold: (Fold) -> Unit, modifier: Modifier = Modifier,
+) {
+    var open by rememberSaveable { mutableStateOf(AdvancedTab.EQUALIZER) }
+    Window(
+        open.title, modifier,
+        bar = {
+            KeyGroup(
+                AdvancedTab.entries.map { tab ->
+                    val inUse = when (tab) {
+                        AdvancedTab.SOUND -> !settings.keepPitch || settings.semitones != 0
+                        AdvancedTab.LOOP -> settings.audibleLoop(ui.uri) != null
+                        AdvancedTab.EQUALIZER -> settings.equalizerOn && (settings.preamp != 0 || settings.equalizer.any { it != 0 })
+                    }
+                    GroupKey(tab.label, { open = tab; if (fold == Fold.ROLLED) onFold(Fold.NORMAL) }, 1f, tab == open, 10.5.sp, "${tab.label}${if (inUse) ", aktiv" else ""}", dot = inUse)
+                },
+                Modifier.width(120.dp).height(27.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            FoldButtons("Erweitertes Fenster", fold, onFold) { onChange { it.copy(advanced = false) } }
+        },
+        content = if (fold == Fold.ROLLED) null else ({
+            Box(Modifier.fillMaxWidth().height(if (fold == Fold.LARGE) 236.dp else 142.dp).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                when (open) {
+                    AdvancedTab.SOUND -> SoundControls(settings, onChange)
+                    AdvancedTab.LOOP -> LoopControls(ui, settings, onChange, exactPosition, onMessage)
+                    AdvancedTab.EQUALIZER -> EqualizerControls(settings, onChange)
+                }
+            }
+        }),
+    )
+}
+
+/** Einklappen, vergrössern und schliessen. */
+@Composable
+fun FoldButtons(name: String, fold: Fold, onFold: (Fold) -> Unit, onClose: () -> Unit) {
+    WindowButton(Symbol.MINIMIZE, "$name ${if (fold == Fold.ROLLED) "ausklappen" else "einklappen"}") { onFold(if (fold == Fold.ROLLED) Fold.NORMAL else Fold.ROLLED) }
+    WindowButton(Symbol.MAXIMIZE, "$name ${if (fold == Fold.LARGE) "verkleinern" else "vergrössern"}") { onFold(if (fold == Fold.LARGE) Fold.NORMAL else Fold.LARGE) }
+    WindowButton(Symbol.CLOSE, "$name schliessen", onClose)
 }
 
 @Composable
-private fun SoundControls(settings: Settings, onChange: ((Settings) -> Settings) -> Unit) = Column(Modifier.height(CONTROLS_HEIGHT), Arrangement.SpaceEvenly) {
-    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-        ToggleSwitch("Tonhöhe beibehalten", settings.keepPitch, { on -> onChange { it.copy(keepPitch = on) } }, Modifier.fillMaxHeight())
-        Label(if (settings.keepPitch) "" else "KASSETTE", Modifier.weight(1f), Retro.amber, align = TextAlign.End)
+private fun SoundControls(settings: Settings, onChange: ((Settings) -> Settings) -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
+    Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Toggle("TONHÖHE BEIBEHALTEN", settings.keepPitch, { on -> onChange { it.copy(keepPitch = on) } }, Modifier.fillMaxHeight(), "Tonhöhe beibehalten")
+        if (!settings.keepPitch) {
+            Box(Modifier.background(Skin.orange, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                Txt("KASSETTE", color = Skin.well, size = 10.sp, weight = FontWeight.SemiBold)
+            }
+        }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StepButton("−", "Einen Halbton tiefer", { onChange { it.withSemitones(it.semitones - 1) } }, Modifier.width(46.dp).height(42.dp))
-        MetalSlider(
+    Row(Modifier.fillMaxWidth().height(38.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        TextKey("−", { onChange { it.withSemitones(it.semitones - 1) } }, Modifier.width(40.dp).fillMaxHeight(), size = 17.sp, description = "Einen Halbton tiefer")
+        Slider(
             value = fraction(settings.semitones, -Settings.MAX_SEMITONES, Settings.MAX_SEMITONES),
             onChange = { at -> onChange { it.withSemitones(valueAt(at, -Settings.MAX_SEMITONES, Settings.MAX_SEMITONES)) } },
             description = "Tonhöhe", valueText = "${settings.semitones} Halbtöne",
-            modifier = Modifier.weight(1f).height(42.dp), marks = listOf(0.5f),
-            tint = Retro.heat(fraction(settings.semitones, -Settings.MAX_SEMITONES, Settings.MAX_SEMITONES)),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             onDoubleTap = { onChange { it.withSemitones(0) } },
         )
-        StepButton("+", "Einen Halbton höher", { onChange { it.withSemitones(it.semitones + 1) } }, Modifier.width(46.dp).height(42.dp))
-        Box(Modifier.width(78.dp).height(42.dp).bevel(raised = false, face = Retro.lcd), Alignment.Center) {
-            ScreenText((if (settings.semitones > 0) "+" else "") + settings.semitones.toString().replace('-', '−') + " HT", color = Retro.lcdGlow, size = 24.sp, fixed = true)
+        TextKey("+", { onChange { it.withSemitones(it.semitones + 1) } }, Modifier.width(40.dp).fillMaxHeight(), size = 17.sp, description = "Einen Halbton höher")
+        Box(Modifier.width(66.dp).fillMaxHeight().well(), Alignment.Center) {
+            Txt(signed(settings.semitones) + " HT", color = Skin.lime, size = 15.sp, weight = FontWeight.SemiBold)
         }
     }
 }
+
+private fun signed(value: Int) = (if (value > 0) "+" else "") + value.toString().replace('-', '−')
 
 @Composable
 private fun LoopControls(
     ui: PlayerUi, settings: Settings, onChange: ((Settings) -> Settings) -> Unit, exactPosition: () -> Long, onMessage: (String) -> Unit,
-) = Column(Modifier.height(CONTROLS_HEIGHT), Arrangement.SpaceEvenly) {
+) = Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
     val uri = ui.uri
     val loop = settings.loop?.takeIf { it.uri == uri }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        PointButton("A", loop?.startMs, "Startpunkt hier setzen", uri != null, Modifier.weight(1f)) {
+    Row(Modifier.height(56.dp), Arrangement.spacedBy(7.dp)) {
+        PointKey("A", loop?.startMs, "Startpunkt hier setzen", uri != null, Modifier.weight(1f).fillMaxHeight()) {
             if (uri != null) exactPosition().let { now -> onChange { it.withLoopStart(uri, now) } }
         }
-        PointButton("B", loop?.endMs, "Endpunkt hier setzen", uri != null, Modifier.weight(1f)) {
+        PointKey("B", loop?.endMs, "Endpunkt hier setzen", uri != null, Modifier.weight(1f).fillMaxHeight()) {
             if (uri != null) {
                 val now = exactPosition()
                 onChange { it.withLoopEnd(uri, now, ui.durationMs) }
                 if (now < (loop?.startMs ?: 0) + Settings.MIN_LOOP_MS) onMessage("B muss nach A liegen.")
             }
         }
-        TextButton("Löschen", { onChange { it.copy(loop = null) } }, Modifier.width(84.dp).height(58.dp), enabled = loop != null)
+        TextKey("LÖSCHEN", { onChange { it.copy(loop = null) } }, Modifier.width(86.dp).fillMaxHeight(), enabled = loop != null)
     }
-    ScreenText(
+    Txt(
         when {
             uri == null -> "Spiele zuerst einen Titel ab."
             loop == null -> "Tippe am Anfang des Abschnitts auf A, am Ende auf B."
             !loop.isComplete -> "Tippe am Ende des Abschnitts auf B."
             else -> "Der Abschnitt läuft endlos."
         },
-        Modifier.fillMaxWidth(), Retro.labelDim, 18.sp, maxLines = 2,
+        Modifier.fillMaxWidth(), Skin.textDim, 12.sp, maxLines = 2,
     )
 }
 
 @Composable
-private fun PointButton(name: String, positionMs: Long?, description: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) =
-    MetalButton(onClick, modifier.height(58.dp), description, enabled, lamp = positionMs != null) {
+private fun PointKey(name: String, positionMs: Long?, description: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) =
+    Key(onClick, modifier, description, enabled) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            ButtonText(name, size = 16.sp)
-            ButtonText(positionMs?.let(::formatTimeExact) ?: "–:––", size = 16.sp)
+            Txt(name, color = Skin.textSoft, size = 14.sp, weight = FontWeight.SemiBold)
+            Txt(positionMs?.let(::formatTimeExact) ?: "–:––", color = if (positionMs != null) Skin.lime else Skin.textDim, size = 13.sp, weight = FontWeight.Medium)
         }
     }
 
 @Composable
-private fun EqualizerControls(settings: Settings, onChange: ((Settings) -> Settings) -> Unit) = Column(Modifier.height(CONTROLS_HEIGHT), Arrangement.spacedBy(6.dp)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (preset in EqPreset.entries) {
-            TextButton(preset.label, { onChange { it.copy(equalizer = preset.gains) } }, Modifier.weight(1f).height(34.dp), active = settings.equalizer == preset.gains, lamp = settings.equalizer == preset.gains, size = 12.sp)
+private fun EqualizerControls(settings: Settings, onChange: ((Settings) -> Settings) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.width(69.dp).fillMaxHeight()) {
+            TextKey("PRESETS", { choosing = true }, Modifier.width(66.dp).height(34.dp), size = 11.sp)
+            Spacer(Modifier.weight(1f))
+            Toggle("ON", settings.equalizerOn, { on -> onChange { it.copy(equalizerOn = on) } }, Modifier.width(66.dp).height(34.dp), "Equalizer")
+            Toggle("AUTO", settings.equalizerAuto, { on -> onChange { it.copy(equalizerAuto = on) } }, Modifier.width(66.dp).height(34.dp), "Lautstärke ausgleichen")
+        }
+        val lit = Modifier.alpha(if (settings.equalizerOn) 1f else 0.4f)
+        Box(Modifier.weight(1f).fillMaxHeight().then(lit)) {
+            EqualizerCurve(settings.equalizer, Modifier.fillMaxSize().padding(bottom = LABEL_HEIGHT))
+            Row(Modifier.fillMaxSize()) {
+                Equalizer.FREQUENCIES.forEachIndexed { band, hertz ->
+                    LabelledFader(
+                        if (hertz < 1000) "${hertz}Hz" else "${hertz / 1000}kHz", "$hertz Hertz", settings.equalizer[band],
+                        { gain -> onChange { it.copy(equalizer = it.equalizer.toMutableList().apply { set(band, gain) }) } }, Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        Box(Modifier.padding(start = 6.dp).width(37.dp).fillMaxHeight().then(lit)) {
+            ZeroLine(Modifier.fillMaxSize().padding(bottom = LABEL_HEIGHT))
+            LabelledFader("PREAMP", "Vorverstärker", settings.preamp, { gain -> onChange { it.copy(preamp = gain) } }, Modifier.fillMaxWidth())
         }
     }
-    Row(Modifier.fillMaxWidth().weight(1f)) {
-        Column(Modifier.width(38.dp).fillMaxHeight().padding(bottom = FREQUENCY_HEIGHT), Arrangement.SpaceBetween) {
-            for (mark in listOf("+${Equalizer.MAX_GAIN_DB} DB", "0 DB", "-${Equalizer.MAX_GAIN_DB} DB")) {
-                Box(Modifier.height(FADER_THUMB), Alignment.CenterStart) { Label(mark, color = Retro.amber, size = 8.sp) }
-            }
-        }
-        Equalizer.FREQUENCIES.forEachIndexed { band, frequency ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Fader(
-                    settings.equalizer[band], Equalizer.MAX_GAIN_DB,
-                    { gain -> onChange { it.copy(equalizer = it.equalizer.toMutableList().apply { set(band, gain) }) } },
-                    "$frequency Hertz", Modifier.fillMaxWidth().weight(1f),
-                )
-                Box(Modifier.height(FREQUENCY_HEIGHT), Alignment.BottomCenter) { Label(if (frequency < 1000) "$frequency" else "${frequency / 1000}K", size = 9.sp) }
-            }
-        }
+    if (choosing) {
+        ActionMenu("Klang wählen", EqPreset.entries.map { MenuAction(it.label, settings.equalizer == it.gains) { onChange { old -> old.copy(equalizer = it.gains) } } }) { choosing = false }
     }
 }
 
-private val FREQUENCY_HEIGHT = 13.dp
-
-/** Der Verlauf der zehn Bänder als Kurve. */
 @Composable
-private fun EqualizerCurve(gains: List<Int>, modifier: Modifier) = Canvas(modifier.bevel(raised = false, face = Retro.lcd, edge = 1.5.dp).clearAndSetSemantics { }) {
-    val inset = 6.dp.toPx()
-    val area = Size(size.width - 2 * inset, size.height - 2 * inset)
-    fun point(band: Int) = Offset(inset + area.width * band / (gains.size - 1), inset + area.height * (0.5f - gains[band] / (2f * Equalizer.MAX_GAIN_DB)))
-    for (band in gains.indices) drawRect(Retro.light, Offset(point(band).x - 0.5.dp.toPx(), inset / 2), Size(1.dp.toPx(), size.height - inset))
-    drawRect(Retro.light, Offset(inset, size.height / 2 - 0.5.dp.toPx()), Size(area.width, 1.dp.toPx()))
+private fun LabelledFader(label: String, description: String, gain: Int, onGain: (Int) -> Unit, modifier: Modifier) = Column(modifier) {
+    Fader(gain, Equalizer.MAX_GAIN_DB, onGain, description, Modifier.fillMaxWidth().weight(1f))
+    Box(Modifier.fillMaxWidth().height(LABEL_HEIGHT), Alignment.BottomCenter) { Txt(label, Modifier.wrapContentWidth(unbounded = true), Skin.textDim, if (label.length > 5) 8.5.sp else 6.6.sp) }
+}
+
+private val LABEL_HEIGHT: Dp = 15.dp
+
+@Composable
+private fun ZeroLine(modifier: Modifier) = Canvas(modifier.clearAndSetSemantics { }) { drawRect(Skin.line, Offset(0f, size.height / 2), Size(size.width, 1.dp.toPx())) }
+
+/** Die Linie, die hinter den Griffen von Band zu Band läuft. */
+@Composable
+private fun EqualizerCurve(gains: List<Int>, modifier: Modifier) = Canvas(modifier.clearAndSetSemantics { }) {
+    drawRect(Skin.line, Offset(0f, size.height / 2), Size(size.width, 1.dp.toPx()))
+    val points = gains.mapIndexed { band, gain -> Offset(size.width * (band + 0.5f) / gains.size, faderY(gain, Equalizer.MAX_GAIN_DB, size.height)) }
     val curve = Path().apply {
-        moveTo(point(0).x, point(0).y)
-        for (band in 1 until gains.size) {
-            val from = point(band - 1)
-            val to = point(band)
-            val middle = (from.x + to.x) / 2
-            cubicTo(middle, from.y, middle, to.y, to.x, to.y)
+        moveTo(points[0].x, points[0].y)
+        // Weiche Kurve: Jede Stelle verläuft parallel zur Verbindung ihrer Nachbarn.
+        for (i in 0 until points.lastIndex) {
+            val before = points[(i - 1).coerceAtLeast(0)]
+            val after = points[(i + 2).coerceAtMost(points.lastIndex)]
+            val control1 = points[i] + (points[i + 1] - before) / 6f
+            val control2 = points[i + 1] - (after - points[i]) / 6f
+            cubicTo(control1.x, control1.y, control2.x, control2.y, points[i + 1].x, points[i + 1].y)
         }
     }
-    drawPath(curve, Brush.verticalGradient(listOf(Retro.heat(1f), Retro.heat(0.5f), Retro.heat(0f)), inset, size.height - inset), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(curve, Skin.curve, style = Stroke(1.5.dp.toPx()))
 }
-
-private val CONTROLS_HEIGHT = 124.dp
-
-/** Die Tasten ganz unten, wo der Daumen hinkommt. */
-@Composable
-fun Transport(ui: PlayerUi, player: PlayerViewModel, modifier: Modifier = Modifier) = Row(modifier.height(56.dp), Arrangement.spacedBy(2.dp)) {
-    val key = Modifier.weight(1f).fillMaxHeight()
-    MetalButton(player::previous, key, "Zurück") { SymbolIcon(Symbol.PREVIOUS, size = 22.dp) }
-    MetalButton(player::resume, key, "Wiedergabe") { SymbolIcon(Symbol.PLAY, size = 24.dp) }
-    MetalButton(player::togglePause, key, "Pause") { SymbolIcon(Symbol.PAUSE, size = 22.dp) }
-    MetalButton(player::stopPlaying, key, "Stopp") { SymbolIcon(Symbol.STOP, size = 21.dp) }
-    MetalButton(player::next, key, "Weiter") { SymbolIcon(Symbol.NEXT, size = 22.dp) }
-    Spacer(Modifier.width(4.dp))
-    MetalButton(player::toggleShuffle, Modifier.weight(1.3f).fillMaxHeight(), "Zufall: ${if (ui.shuffle) "ein" else "aus"}", lamp = ui.shuffle) { ButtonText("ZUFALL", size = 12.sp) }
-    val repeat = when (ui.repeatMode) {
-        Player.REPEAT_MODE_ALL -> "alle"
-        Player.REPEAT_MODE_ONE -> "einer"
-        else -> "aus"
-    }
-    MetalButton(player::cycleRepeat, key, "Wiederholen: $repeat", lamp = ui.repeatMode != Player.REPEAT_MODE_OFF) {
-        SymbolIcon(if (ui.repeatMode == Player.REPEAT_MODE_ONE) Symbol.REPEAT_ONE else Symbol.REPEAT, size = 22.dp)
-    }
-}
-
-@Composable
-private fun Panel(title: String, modifier: Modifier, content: @Composable () -> Unit) =
-    Column(modifier.fillMaxWidth().bevel(raised = false, face = Retro.face, edge = 1.dp).padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) {
-        TitleBar(title)
-        content()
-    }
 
 private fun fraction(value: Int, min: Int, max: Int) = (value - min).toFloat() / (max - min)
 

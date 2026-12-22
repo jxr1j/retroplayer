@@ -2,6 +2,7 @@ package io.github.jxr1j.retroplayer.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.media.AudioManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
@@ -9,7 +10,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -48,6 +51,10 @@ data class PlayerUi(
     val bitrate: Int = 0,
     val sampleRate: Int = 0,
     val channels: Int = 0,
+    /** Bit pro Abtastwert, nur bei Formaten ohne Verlust. */
+    val bits: Int = 0,
+    /** Kurzname des Formats, etwa «FLAC». */
+    val codec: String? = null,
     val queue: List<QueueEntry> = emptyList(),
     /** Stelle in der Warteschlange, `-1` ohne Titel. */
     val index: Int = -1,
@@ -194,7 +201,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         play()
     }
 
-    fun removeFromQueue(index: Int) = withController { removeMediaItem(index) }
+    /** Von hinten nach vorn, damit die übrigen Stellen gültig bleiben. */
+    fun removeFromQueue(rows: Set<Int>) = withController { rows.sortedDescending().filter { it < mediaItemCount }.forEach(::removeMediaItem) }
 
     fun moveInQueue(from: Int, to: Int) = withController { moveMediaItem(from, to) }
 
@@ -214,7 +222,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         seekTo(0)
     }
 
-    fun setVolume(volume: Int) = withController { setDeviceVolume(volume, 0) }
+    /** Direkt über Android: Über den MediaController lässt Media3 die Lautstärke des Handys nur lesen. */
+    fun setVolume(volume: Int) = app.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
 
     private fun MediaController.startPlaying() {
         // Nach einem Neustart oder Fehler ist der Player noch nicht bereit, am Ende der Liste geht es von vorn los.
@@ -272,6 +281,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             bitrate = bitrateOf(format, item?.let(QueueEntry::of)?.size ?: 0, duration),
             sampleRate = format?.sampleRate?.coerceAtLeast(0) ?: 0,
             channels = format?.channelCount?.coerceAtLeast(0) ?: 0,
+            bits = bitsOf(format),
+            codec = codecOf(format),
             // Gleiche Liste, gleiches Objekt: So merkt die Oberfläche, dass sich nichts geändert hat.
             queue = if (queue == old.queue) old.queue else queue,
             index = if (item == null) -1 else player.currentMediaItemIndex,
@@ -307,6 +318,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             format.averageBitrate > 0 -> format.averageBitrate
             format.bitrate > 0 -> format.bitrate
             size > 0 && durationMs > 0 -> (size * 8_000 / durationMs).toInt()
+            else -> 0
+        }
+
+        internal fun codecOf(format: Format?): String? {
+            val mime = format?.sampleMimeType ?: return null
+            return when (mime) {
+                MimeTypes.AUDIO_RAW -> if (format.containerMimeType.orEmpty().endsWith("aiff")) "AIFF" else "WAV"
+                MimeTypes.AUDIO_MPEG -> "MP3"
+                MimeTypes.AUDIO_MPEG_L2 -> "MP2"
+                MimeTypes.AUDIO_AAC -> "AAC"
+                MimeTypes.AUDIO_VORBIS -> "OGG"
+                MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "EAC3"
+                else -> if ("wma" in mime) "WMA" else mime.substringAfter('/').removePrefix("x-").uppercase().take(5)
+            }
+        }
+
+        internal fun bitsOf(format: Format?): Int = when (format?.sampleMimeType) {
+            MimeTypes.AUDIO_RAW, MimeTypes.AUDIO_FLAC, MimeTypes.AUDIO_ALAC ->
+                if (format.pcmEncoding == Format.NO_VALUE || format.pcmEncoding == C.ENCODING_INVALID) 0 else Util.getByteDepth(format.pcmEncoding) * 8
             else -> 0
         }
 

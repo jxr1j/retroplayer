@@ -42,7 +42,7 @@ class Playlists(storage: File, private val scope: CoroutineScope) {
 
     fun add(id: String, entries: List<QueueEntry>) = edit(id) { it.copy(entries = it.entries + entries) }
 
-    fun removeAt(id: String, index: Int) = edit(id) { it.copy(entries = it.entries.filterIndexed { i, _ -> i != index }) }
+    fun remove(id: String, rows: Set<Int>) = edit(id) { it.copy(entries = it.entries.filterIndexed { row, _ -> row !in rows }) }
 
     fun move(id: String, from: Int, to: Int) = edit(id) { it.copy(entries = it.entries.moved(from, to)) }
 

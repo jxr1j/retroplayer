@@ -27,55 +27,51 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import io.github.jxr1j.retroplayer.library.Playlist
 import io.github.jxr1j.retroplayer.library.LibraryIndex.Companion.titles
+import io.github.jxr1j.retroplayer.library.Playlist
 import io.github.jxr1j.retroplayer.playback.Settings
 
-/** Ein Fenster mit Titelleiste, wie es damals aussah. */
+/** Ein Fenster über allem anderen. */
 @Composable
-fun RetroDialog(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = Dialog(onDismissRequest = onClose) {
-    Column(Modifier.fillMaxWidth().bevel().padding(4.dp)) {
-        Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            GoldLines(Modifier.weight(1f))
-            Label(title.uppercase(), size = 12.sp)
-            GoldLines(Modifier.weight(1f))
-            MetalButton(onClose, Modifier.height(40.dp).padding(2.dp), "Schliessen") { SymbolIcon(Symbol.CLOSE, Modifier.padding(horizontal = 10.dp), 12.dp) }
-        }
-        content()
+fun DialogWindow(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = Dialog(onDismissRequest = onClose) {
+    Window(title.uppercase(), bar = { WindowButton(Symbol.CLOSE, "Schliessen", onClose) }) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp)) { content() }
     }
 }
 
-/** Eine Aktion in einem [ActionMenu]. */
-class MenuAction(val label: String, val run: () -> Unit)
+/** Eine Aktion in einem [ActionMenu]. [chosen] hebt hervor, was gerade gilt. */
+class MenuAction(val label: String, val chosen: Boolean = false, val run: () -> Unit)
 
 /** Aktionen zu einem Eintrag, gross genug für den Daumen. */
 @Composable
-fun ActionMenu(title: String, actions: List<MenuAction>, onClose: () -> Unit) = RetroDialog("Aktion", onClose) {
-    Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ScreenText(title, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), Retro.label, maxLines = 2)
-        for (action in actions) {
-            MetalButton({ onClose(); action.run() }, Modifier.fillMaxWidth().height(50.dp)) { ButtonText(action.label, size = 17.sp, fixed = false) }
+fun ActionMenu(title: String, actions: List<MenuAction>, onClose: () -> Unit) = DialogWindow(title, onClose) {
+    LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        items(actions) { action ->
+            Key({ onClose(); action.run() }, Modifier.fillMaxWidth().height(46.dp), active = action.chosen) {
+                Txt(action.label, Modifier.padding(horizontal = 8.dp), if (action.chosen) Skin.lime else Skin.textSoft, 14.sp, FontWeight.Medium, fixed = false)
+            }
         }
     }
 }
 
 @Composable
-fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onClose: () -> Unit) = RetroDialog(title, onClose) {
-    ScreenText(text, Modifier.padding(12.dp), Retro.label, maxLines = 8)
+fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onClose: () -> Unit) = DialogWindow(title, onClose) {
+    Txt(text, color = Skin.textSoft, size = 14.sp, maxLines = 8, fixed = false)
     DialogButtons(confirm, enabled = true, { onClose(); onConfirm() }, onClose)
 }
 
 @Composable
 private fun DialogButtons(confirm: String, enabled: Boolean, onConfirm: () -> Unit, onClose: () -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton("Abbrechen", onClose, Modifier.weight(1f).height(48.dp))
-        TextButton(confirm, onConfirm, Modifier.weight(1f).height(48.dp), enabled)
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextKey("ABBRECHEN", onClose, Modifier.weight(1f).height(44.dp), size = 13.sp)
+        TextKey(confirm.uppercase(), onConfirm, Modifier.weight(1f).height(44.dp), enabled, size = 13.sp)
     }
 
 /** Fragt nach einem Text. Der Knopf ist erst frei, wenn [accept] zustimmt. */
@@ -83,19 +79,17 @@ private fun DialogButtons(confirm: String, enabled: Boolean, onConfirm: () -> Un
 fun InputDialog(
     title: String, initial: String, confirm: String, hint: String? = null, number: Boolean = false,
     accept: (String) -> Boolean = { it.isNotBlank() }, onClose: () -> Unit, onConfirm: (String) -> Unit,
-) = RetroDialog(title, onClose) {
+) = DialogWindow(title, onClose) {
     val field = rememberTextFieldState(initial, TextRange(0, initial.length))
     val focus = remember { FocusRequester() }
     val finish = { field.text.toString().let { text -> if (accept(text)) { onClose(); onConfirm(text) } } }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Box(Modifier.padding(8.dp)) {
-        RetroTextField(
-            field, title, Modifier.fillMaxWidth().focusRequester(focus),
-            KeyboardOptions(KeyboardCapitalization.Sentences, keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text, imeAction = ImeAction.Done),
-            onSubmit = finish,
-        )
-    }
-    if (hint != null) ScreenText(hint, Modifier.padding(horizontal = 12.dp), Retro.labelDim, 17.sp, maxLines = 2)
+    InputField(
+        field, title, Modifier.fillMaxWidth().focusRequester(focus),
+        KeyboardOptions(KeyboardCapitalization.Sentences, keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text, imeAction = ImeAction.Done),
+        onSubmit = finish,
+    )
+    if (hint != null) Txt(hint, color = Skin.textDim, size = 12.sp, maxLines = 2, fixed = false)
     DialogButtons(confirm, accept(field.text.toString()), finish, onClose)
 }
 
@@ -107,34 +101,34 @@ fun SpeedDialog(speed: Int, onClose: () -> Unit, onSpeed: (Int) -> Unit) = Input
 
 /** Lässt eine Playlist wählen oder eine neue anlegen. [onPick] bekommt `null` für «neu». */
 @Composable
-fun PlaylistPicker(playlists: List<Playlist>, onClose: () -> Unit, onPick: (Playlist?) -> Unit) = RetroDialog("Zu Playlist", onClose) {
-    LazyColumn(Modifier.padding(4.dp).heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { TextButton("Neue Playlist", { onClose(); onPick(null) }, Modifier.fillMaxWidth().height(50.dp)) }
+fun PlaylistPicker(playlists: List<Playlist>, onClose: () -> Unit, onPick: (Playlist?) -> Unit) = DialogWindow("Zu Playlist", onClose) {
+    LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        item { TextKey("NEUE PLAYLIST", { onClose(); onPick(null) }, Modifier.fillMaxWidth().height(46.dp), size = 13.sp) }
         items(playlists, key = { it.id }) { playlist ->
-            MetalButton({ onClose(); onPick(playlist) }, Modifier.fillMaxWidth().height(50.dp)) {
+            Key({ onClose(); onPick(playlist) }, Modifier.fillMaxWidth().height(46.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ButtonText(playlist.name, Modifier.weight(1f), size = 17.sp, fixed = false)
-                    ButtonText(titles(playlist.entries.size), color = Retro.keyDark, size = 14.sp, fixed = false)
+                    Txt(playlist.name, Modifier.weight(1f), Skin.textSoft, 14.sp, FontWeight.Medium, fixed = false)
+                    Txt(titles(playlist.entries.size), color = Skin.textDim, size = 11.5.sp, fixed = false)
                 }
             }
         }
     }
 }
 
-/** Eingabefeld im Stil der grünen Anzeige. */
+/** Dunkles Eingabefeld mit grüner Schrift. */
 @Composable
-fun RetroTextField(
+fun InputField(
     state: TextFieldState, description: String, modifier: Modifier = Modifier, options: KeyboardOptions = KeyboardOptions.Default,
     placeholder: String = "", onSubmit: () -> Unit = {}, trailing: @Composable () -> Unit = {},
 ) = BasicTextField(
-    state, modifier.height(44.dp).semantics { contentDescription = description },
-    textStyle = TextStyle(color = Retro.lcdGlow, fontFamily = Retro.screen, fontSize = 22.sp),
-    lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(Retro.lcdGlow),
+    state, modifier.height(40.dp).semantics { contentDescription = description },
+    textStyle = TextStyle(color = Skin.lime, fontFamily = Skin.font, fontSize = 15.sp),
+    lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(Skin.lime),
     keyboardOptions = options, onKeyboardAction = { onSubmit() },
     decorator = { field ->
-        Row(Modifier.bevel(raised = false, face = Retro.lcd).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.well().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (state.text.isEmpty()) ScreenText(placeholder, color = Retro.lcdDim.copy(alpha = 0.7f), size = 22.sp)
+                if (state.text.isEmpty()) Txt(placeholder, color = Skin.textDim, size = 13.5.sp, fixed = false)
                 field()
             }
             trailing()

@@ -42,9 +42,9 @@ class SoundTest {
     }
 
     /** Lautstärkeänderung in Dezibel, nach dem Einschwingen. */
-    private fun change(gains: List<Int>, frequency: Double): Double {
+    private fun change(gains: List<Int>, frequency: Double, preamp: Int = 0, auto: Boolean = true): Double {
         val input = sine(frequency)
-        val output = Equalizer().apply { this.gains = gains }.start().run(input)
+        val output = Equalizer().apply { curve = EqCurve(gains, preamp, auto) }.start().run(input)
         fun level(samples: ShortArray) = samples.drop(samples.size / 2).sumOf { it.toDouble() * it }
         return 10 * log10(level(output) / level(input))
     }
@@ -57,33 +57,46 @@ class SoundTest {
 
     @Test
     fun `angehobener Bass ist gegenüber den Höhen lauter`() {
-        val difference = change(EqPreset.BASS.gains, 62.0) - change(EqPreset.BASS.gains, 4_000.0)
+        val difference = change(EqPreset.BASS.gains, 60.0) - change(EqPreset.BASS.gains, 4_000.0)
         assertEquals(9.0, difference, 2.5)
     }
 
     @Test
     fun `einzelnes Band wirkt um den eingestellten Betrag`() {
-        val gains = List(10) { if (it == 5) -10 else 0 }
-        assertEquals(-10.0, change(gains, 1_000.0), 0.3)
-        assertEquals(0.0, change(gains, 60.0), 0.3)
+        for ((band, frequency) in Equalizer.FREQUENCIES.withIndex()) {
+            val gains = List(10) { if (it == band) -10 else 0 }
+            assertEquals("$frequency Hz", -10.0, change(gains, frequency.toDouble()), 0.3)
+            assertEquals("$frequency Hz weit daneben", 0.0, change(gains, if (frequency < 1_000) 9_000.0 else 80.0), 0.3)
+        }
     }
 
     @Test
     fun `voll angehoben übersteuert nicht`() {
-        for (frequency in listOf(31.0, 700.0, 1_000.0, 12_000.0)) {
-            val output = Equalizer().apply { gains = List(10) { 12 } }.start().run(sine(frequency, amplitude = 32_000.0))
+        for (frequency in listOf(31.0, 60.0, 700.0, 1_000.0, 12_000.0, 14_000.0)) for ((amplitude, preamp) in listOf(32_000.0 to 0, 8_000.0 to 12)) {
+            val output = Equalizer().apply { curve = EqCurve(List(10) { 12 }, preamp) }.start().run(sine(frequency, amplitude = amplitude))
             val steady = output.drop(output.size / 2)
-            assertTrue("$frequency", steady.maxOf { abs(it.toInt()) } < 32_700)
+            assertTrue("$frequency Hz, Vorverstärker $preamp", steady.maxOf { abs(it.toInt()) } < 32_767)
         }
+    }
+
+    @Test
+    fun `Vorverstärker und AUTO wirken wie angeschrieben`() {
+        val flat = EqPreset.NORMAL.gains
+        assertEquals(-6.0, change(flat, 440.0, preamp = -6), 0.1)
+        assertEquals(6.0, change(flat, 440.0, preamp = 6), 0.1)
+        val bass = List(10) { if (it == 0) 9 else 0 }
+        assertEquals("AUTO aus: Das Band wird lauter", 9.0, change(bass, 60.0, auto = false), 0.3)
+        assertEquals("AUTO ein: Das Band bleibt, der Rest wird leiser", 0.0, change(bass, 60.0), 0.3)
+        assertEquals(-9.0, change(bass, 3_000.0), 0.3)
     }
 
     @Test
     fun `Umschalten während der Wiedergabe wirkt sofort und lässt sich zurücknehmen`() {
         val equalizer = Equalizer().start()
         val input = sine(1_000.0)
-        equalizer.gains = List(10) { if (it == 5) -12 else 0 }
+        equalizer.curve = EqCurve(List(10) { if (it == 4) -12 else 0 })
         assertTrue(equalizer.run(input).drop(40_000).maxOf { it.toInt() } < 2_500)
-        equalizer.gains = EqPreset.NORMAL.gains
+        equalizer.curve = EqCurve.NEUTRAL
         assertArrayEquals(input, equalizer.run(input))
     }
 

@@ -56,7 +56,7 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             app.settings.state.collect { settings ->
                 player.playbackParameters = settings.playbackParameters()
-                sound.equalizer.gains = settings.audibleEqualizer()
+                sound.equalizer.curve = settings.audibleEqualizer()
                 loops.apply(settings)
             }
         }

@@ -20,23 +20,33 @@ enum class Symbol(data: String, val line: Float = 0f) {
     PLAY("M5 3L21 12L5 21Z"),
     PAUSE("M4.5 3.5H10V20.5H4.5Z M14 3.5H19.5V20.5H14Z"),
     STOP("M4.5 4.5H19.5V19.5H4.5Z"),
-    NEXT("M4 4.5L15.5 12L4 19.5Z M16.5 4.5H20V19.5H16.5Z"),
-    PREVIOUS("M20 4.5L8.5 12L20 19.5Z M4 4.5H7.5V19.5H4Z"),
-    SHUFFLE("M2.5 7H5.5C11.5 7 11.5 17 17.5 17H21 M2.5 17H5.5C11.5 17 11.5 7 17.5 7H21 M18 3.8L21.2 7L18 10.2 M18 13.8L21.2 17L18 20.2", 2f),
-    REPEAT("M3.5 11.5V9.5A3 3 0 0 1 6.5 6.5H20 M17 3.3L20.2 6.5L17 9.7 M20.5 12.5V14.5A3 3 0 0 1 17.5 17.5H4 M7 14.3L3.8 17.5L7 20.7", 2f),
-    REPEAT_ONE("M3.5 11.5V9.5A3 3 0 0 1 6.5 6.5H20 M17 3.3L20.2 6.5L17 9.7 M20.5 12.5V14.5A3 3 0 0 1 17.5 17.5H4 M7 14.3L3.8 17.5L7 20.7 M10.7 10.8L12.6 9.6V14.4", 2f),
-    CLOSE("M4 4L20 20M20 4L4 20", 3f),
-    MENU("M12 4.5V4.51M12 12V12.01M12 19.5V19.51", 4.5f),
-    OPEN("M8 3.5L16.5 12L8 20.5", 2.8f),
-    BACK("M16 3.5L7.5 12L16 20.5", 2.8f),
-    HANDLE("M2.5 6H21.5M2.5 12H21.5M2.5 18H21.5", 2.2f),
+    NEXT("M2 4.5L12 12L2 19.5Z M12 4.5L22 12L12 19.5Z"),
+    PREVIOUS("M22 4.5L12 12L22 19.5Z M12 4.5L2 12L12 19.5Z"),
+    EJECT("M12 3L21 14H3Z M3 17H21V21H3Z"),
+    CLOSE("M3 3L21 21M21 3L3 21", 2.2f),
+    MINIMIZE("M2 20H22", 2.6f),
+    MAXIMIZE("M3 3H21V21H3Z", 2.4f),
+    MENU("M12 4.5V4.51M12 12V12.01M12 19.5V19.51", 4f),
+    OPEN("M8 3.5L16.5 12L8 20.5", 2.2f),
+    BACK("M16 3.5L7.5 12L16 20.5", 2.2f),
+    SEARCH("M17 10.5A6.5 6.5 0 1 1 4 10.5A6.5 6.5 0 1 1 17 10.5 M15.3 15.3L21 21", 2f),
+    FOLDER("M2.5 5.5H9.5L12 8H21.5V19.5H2.5Z", 1.8f),
+    NOTE("M9 17.5V5L20 3V15.5 M9 17.5A3 3 0 1 1 3 17.5A3 3 0 1 1 9 17.5 M20 15.5A3 3 0 1 1 14 15.5A3 3 0 1 1 20 15.5", 1.8f),
+    DISC("M21.5 12A9.5 9.5 0 1 1 2.5 12A9.5 9.5 0 1 1 21.5 12 M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12", 1.8f),
+    PERSON("M16.5 7.5A4.5 4.5 0 1 1 7.5 7.5A4.5 4.5 0 1 1 16.5 7.5 M3.5 21C3.5 16.5 7 14.5 12 14.5C17 14.5 20.5 16.5 20.5 21", 1.8f),
+    SPEAKER("M2 9H6L12 4V20L6 15H2Z"),
+    SPEAKER_WAVES("M15.5 9C17 10.7 17 13.3 15.5 15 M18.5 6.5C21.6 9.6 21.6 14.4 18.5 17.5", 1.8f),
+    BARS("M2 9V15 M6 7V17 M10 5V19 M14 3V21 M18 6V18 M22 9V15", 1.5f),
+    DIAL("M12 2.5V10 M15.6 5.3A8 8 0 1 1 8.4 5.3", 1.8f),
+    GAUGE("M2.5 18A9.5 9.5 0 0 1 21.5 18 M12 6V12.5", 1.8f),
+    APERTURE("M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M16.8 12A4.8 4.8 0 1 1 7.2 12A4.8 4.8 0 1 1 16.8 12 M11.17 7.27Q12.60 3.42 19.88 5.84 M16.24 9.75Q20.34 9.92 20.29 17.59 M15.45 15.33Q16.56 19.29 9.24 21.61 M9.90 16.31Q6.47 18.59 2.01 12.35 M7.25 11.33Q4.03 8.78 8.58 2.60", 1.1f),
     ;
 
     val path by lazy { PathParser().parsePathString(data).toPath() }
 }
 
 @Composable
-fun SymbolIcon(symbol: Symbol, modifier: Modifier = Modifier, size: Dp = 18.dp, color: Color = Retro.ink) = Canvas(modifier.size(size)) {
+fun SymbolIcon(symbol: Symbol, modifier: Modifier = Modifier, size: Dp = 18.dp, color: Color = Skin.symbol) = Canvas(modifier.size(size)) {
     scale(this.size.minDimension / 24f, Offset.Zero) {
         drawPath(symbol.path, color, style = if (symbol.line > 0) Stroke(symbol.line, cap = StrokeCap.Round, join = StrokeJoin.Round) else Fill)
     }

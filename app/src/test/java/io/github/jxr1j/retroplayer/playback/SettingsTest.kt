@@ -12,7 +12,9 @@ class SettingsTest {
         val off = all.copy(advanced = false)
         assertEquals(1.5f, off.playbackParameters().speed)
         assertEquals(1f, off.playbackParameters().pitch)
-        assertEquals(EqPreset.NORMAL.gains, off.audibleEqualizer())
+        assertEquals(EqCurve.NEUTRAL, off.audibleEqualizer())
+        assertEquals(EqCurve(EqPreset.ROCK.gains), all.audibleEqualizer())
+        assertEquals("EQ aus", EqCurve.NEUTRAL, all.copy(equalizerOn = false, preamp = 6).audibleEqualizer())
         assertNull(off.audibleLoop("u"))
         assertEquals(all, off.copy(advanced = true))
     }

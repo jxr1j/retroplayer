@@ -8,7 +8,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /** Rechnet aus dem Ton im [tap] die Höhe der Balken. Pro Bild einmal [update] aufrufen. */
-class SpectrumAnalyzer(private val tap: SpectrumTap, val bars: Int = 20) {
+class SpectrumAnalyzer(private val tap: SpectrumTap, val bars: Int = 21) {
     /** Balkenhöhe, 0 bis 1. */
     val levels = FloatArray(bars)
 
