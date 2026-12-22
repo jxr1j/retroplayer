@@ -22,11 +22,13 @@ import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import io.github.jxr1j.retroplayer.download.Album
 import io.github.jxr1j.retroplayer.download.Hit
 import io.github.jxr1j.retroplayer.download.HitPage
 import io.github.jxr1j.retroplayer.download.Http
 import io.github.jxr1j.retroplayer.download.MusicSource
 import io.github.jxr1j.retroplayer.download.SearchKind
+import io.github.jxr1j.retroplayer.library.LibraryIndex
 import io.github.jxr1j.retroplayer.playback.PlaybackService
 import java.net.HttpURLConnection
 import java.net.URL
@@ -129,10 +131,16 @@ class AppTest {
     /** Suchen, Ordner wählen, laden und abspielen. Nur YouTube selbst ist dabei ersetzt. */
     private fun assertDownloadLandsInLibrary() {
         val hit = Hit("https://beispiel/1", "Süsser Föhn", "Zoë & Çelik", "Zoë & Çelik", 6_000)
+        val album = Album("https://beispiel/album", "Föhnalbum", "Zoë & Çelik")
         val own = app.applicationContext as App
         own.http = Http { url -> SongConnection(url, asset("youtube.m4a")) }
         own.musicSource = object : MusicSource {
-            override fun search(text: String, kind: SearchKind) = HitPage(listOf(hit).filter { text == "föhn" }, null)
+            override fun search(text: String, kind: SearchKind) = when {
+                text != "föhn" -> HitPage(emptyList(), null)
+                kind == SearchKind.ALBUMS -> HitPage(emptyList(), null, listOf(album))
+                else -> HitPage(listOf(hit), null)
+            }
+            override fun tracks(album: Album) = listOf("Morgenföhn", "Abendföhn").mapIndexed { i, title -> hit.copy(url = "https://beispiel/a$i", title = title, album = album, number = i + 1) }
             override fun audioUrl(hit: Hit) = "https://beispiel/ton"
         }
         app.startActivity(app.packageManager.getLaunchIntentForPackage(app.packageName)!!)
@@ -156,6 +164,21 @@ class AppTest {
 
         play.click()
         waitUntil("Der geladene Titel spielt") { isPlaying && currentMediaItem?.mediaId == track.uri }
+
+        // Ein ganzes Album landet in einem eigenen Ordner und steht in der Bibliothek in der richtigen Reihenfolge.
+        find(By.desc("Alben auf YouTube")).click()
+        find(By.text("FÖHNALBUM")).click()
+        find(By.desc("Album laden")).click()
+        val playAlbum = find(By.text("ALBUM ABSPIELEN"))
+        fun loaded() = LibraryIndex(folders.value.folders).albums.singleOrNull { it.name == "Föhnalbum" }?.takeIf { it.tracks.size == 2 }
+        waitFor("Das Album erscheint in der Bibliothek") { loaded() != null }
+        val tracks = loaded()!!.tracks
+        assertEquals(listOf("01 Morgenföhn.m4a", "02 Abendföhn.m4a"), tracks.map { it.name })
+        assertEquals(listOf(1, 2), tracks.map { it.tags?.number })
+        assertEquals(setOf("Zoë & Çelik - Föhnalbum"), tracks.map { it.path }.toSet())
+        assertEquals(setOf("Zoë & Çelik"), tracks.map { it.tags?.albumArtist }.toSet())
+        playAlbum.click()
+        waitUntil("Das Album spielt") { isPlaying && mediaItemCount == 2 && currentMediaItem?.mediaId in tracks.map { it.uri } }
         withController { stop(); clearMediaItems() }
     }
 

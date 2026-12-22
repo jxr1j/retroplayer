@@ -37,8 +37,8 @@ class App : Application() {
     val downloads by lazy {
         Downloads(
             scope, musicSource, http, File(cacheDir, "download"),
-            write = { source, target, hit -> SongFile.write(this, source, target, hit.title, hit.artist) },
-            save = saveFolder::save, onStart = { DownloadService.start(this) }, onSaved = saveFolder::refreshLibrary,
+            write = { source, target, hit -> SongFile.write(this, source, target, hit) },
+            save = saveFolder::save, find = saveFolder::find, onStart = { DownloadService.start(this) }, onSaved = saveFolder::refreshLibrary,
         )
     }
 

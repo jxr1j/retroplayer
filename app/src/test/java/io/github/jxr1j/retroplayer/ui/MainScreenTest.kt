@@ -34,6 +34,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.jxr1j.retroplayer.App
 import io.github.jxr1j.retroplayer.MainActivity
+import io.github.jxr1j.retroplayer.download.Album
 import io.github.jxr1j.retroplayer.download.Download
 import io.github.jxr1j.retroplayer.download.DownloadState
 import io.github.jxr1j.retroplayer.download.Hit
@@ -66,6 +67,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 
 /** Bedient den ganzen Bildschirm in der Grösse des Galaxy A54 und legt Bilder unter `app/build/bilder` ab. */
 @RunWith(AndroidJUnit4::class)
@@ -400,13 +402,75 @@ class MainScreenTest {
         Hit("https://y/6", "Telefonzelle", "Kassette 90", "Kassette 90", 0),
     )
 
+    private val album = Album("https://y/a", "Nordwand", "Föhnsturm")
+    private val albumTracks = listOf("Aufbruch vor Sonnenaufgang", "Seilschaft", "Der lange Weg zurück ins Tal bei Nebel und Regen", "Biwak", "Gipfelkreuz", "Abstieg", "Hüttenruhe")
+        .mapIndexed { i, title -> Hit("https://y/${i + 1}", title, "Föhnsturm", "Föhnsturm", 215_000L + i * 7_000, album, i + 1) }
+
+    @Test fun `ein ganzes Album suchen und herunterladen`() {
+        val asked = mutableListOf<String>()
+        app.musicSource = object : MusicSource {
+            override fun search(text: String, kind: SearchKind): HitPage {
+                asked += "$text $kind"
+                return HitPage(emptyList(), null, listOf(album, Album("https://y/b", "Gletschermilch", "Föhnsturm"), Album("https://y/c", "Hits 99", "Various Artists", true)))
+            }
+            override fun tracks(album: Album) = albumTracks
+            override fun audioUrl(hit: Hit): String = throw SignInConfirmNotBotException("x")
+        }
+        fun await(text: String) = compose.waitUntil(5_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+        tab("YouTube")
+        compose.onNode(hasSetTextAction()).performTextReplacement("föhnsturm")
+        tap("Alben auf YouTube")
+        await("NORDWAND")
+        assertEquals(listOf("föhnsturm ALBUMS"), asked)
+        picture("23-alben")
+        compose.onNodeWithText("NORDWAND").performClick()
+        await("ALBUM LADEN — 7 TITEL")
+        compose.onNodeWithText("02 • SEILSCHAFT").assertIsDisplayed()
+        picture("24-album")
+
+        // Ordner wählen, dann läuft alles von selbst. YouTube sperrt gleich beim ersten Titel, also warten auch die anderen nicht.
+        tap("Album laden")
+        compose.onNodeWithText("ORDNER WÄHLEN").performClick()
+        compose.waitForIdle()
+        scenario.onActivity { activity ->
+            val request = shadowOf(activity).nextStartedActivityForResult
+            shadowOf(activity).receiveResult(request.intent, android.app.Activity.RESULT_OK, Intent().setData(Uri.parse(tree)))
+        }
+        await("NOCHMAL")
+        assertEquals(albumTracks.map { it.key }.toSet(), app.downloads.all.value.keys)
+        assertTrue(app.downloads.all.value.values.all { it.state is DownloadState.Failed })
+
+        fun show(vararg states: DownloadState) {
+            app.downloads.mutableAll.value = albumTracks.zip(states.toList()).associate { (hit, state) -> hit.key to Download(hit, state) }
+            compose.waitForIdle()
+        }
+        val done = Array<DownloadState>(7) { DownloadState.Done("content://neu/$it") }
+        show(done[0], done[1], DownloadState.Loading(42), *Array(4) { DownloadState.Waiting })
+        compose.onNodeWithText("2 VON 7 GELADEN — ABBRECHEN").assertIsDisplayed()
+        picture("25-album-laedt")
+        // Zurück bei den Treffern steht das Album nur mit einer Zeile da, auch wenn man etwas anderes sucht.
+        tap("Zurück zur Übersicht")
+        compose.onNodeWithText("Lädt • 2 von 7").assertIsDisplayed()
+        compose.onNodeWithText("WARTET").assertDoesNotExist()
+        picture("26-alben-laden")
+        compose.onNodeWithText("NORDWAND").performClick()
+        await("2 VON 7 GELADEN — ABBRECHEN")
+        tap("Album abbrechen")
+        compose.onNodeWithText("REST LADEN — 5 TITEL").assertIsDisplayed()
+        show(*done)
+        compose.onNodeWithText("ALBUM ABSPIELEN").assertIsDisplayed()
+        tap("Zurück zur Übersicht")
+        compose.onNodeWithText("7 Titel gespeichert").assertIsDisplayed()
+    }
+
     @Test fun `YouTube suchen Ordner wählen und herunterladen`() {
         val asked = mutableListOf<String>()
         app.musicSource = object : MusicSource {
             override fun search(text: String, kind: SearchKind): HitPage {
                 asked += "$text $kind"
-                return HitPage(hits) { throw java.net.UnknownHostException() }
+                return HitPage(hits, { throw java.net.UnknownHostException() })
             }
+            override fun tracks(album: Album) = albumTracks
             override fun audioUrl(hit: Hit): String = throw RejectedException(403)
         }
         fun await(text: String) = compose.waitUntil(5_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }

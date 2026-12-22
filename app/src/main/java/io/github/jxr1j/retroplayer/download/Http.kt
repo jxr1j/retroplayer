@@ -15,8 +15,12 @@ import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 
+private const val TOO_MANY_REQUESTS = 429
+
 /** YouTube hat eine Anfrage mit [code] abgelehnt. */
-class RejectedException(val code: Int) : IOException("HTTP $code")
+class RejectedException(val code: Int) : IOException("HTTP $code") {
+    val tooMany get() = code == TOO_MANY_REQUESTS
+}
 
 /** Die einzige Stelle, an der Yuamp ins Netz geht: für Suche und Download bei YouTube, sonst nie. */
 class Http(private val connect: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection }) : Downloader() {
@@ -108,7 +112,6 @@ class Http(private val connect: (String) -> HttpURLConnection = { URL(it).openCo
 
     private companion object {
         const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0"
-        const val TOO_MANY_REQUESTS = 429
         const val PART = 1024 * 1024
         const val RETRIES = 3
     }

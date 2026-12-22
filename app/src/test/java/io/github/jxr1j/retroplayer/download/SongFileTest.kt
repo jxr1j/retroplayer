@@ -48,7 +48,7 @@ class SongFileTest {
         val source = resource(name)
         // Unter «build», damit ffprobe die Datei zusätzlich prüfen kann.
         val target = File("build/songs").apply { mkdirs() }.resolve("$name.m4a")
-        SongFile.write(context, source, target, "Süsser «Klang» — ünd 日本", "Zoë & Çelik")
+        SongFile.write(context, source, target, Hit("u", "Süsser «Klang» — ünd 日本", "Zoë & Çelik", "", 0, Album("a", "Éclair", "Various Artists"), 7))
         val (originalMime, original) = audioOf(source)
         val (writtenMime, written) = audioOf(target)
         assertEquals(mime, originalMime)
@@ -66,9 +66,9 @@ class SongFileTest {
         val whole = resource("youtube.m4a").readBytes()
         for (length in listOf(0, 20, 500)) {
             val broken = File(folder.root, "kaputt").apply { writeBytes(whole.copyOf(length)) }
-            assertThrows("$length", IOException::class.java) { SongFile.write(context, broken, File(folder.root, "ziel"), "T", "I") }
+            assertThrows("$length", IOException::class.java) { SongFile.write(context, broken, File(folder.root, "ziel"), Hit("u", "T", "I", "", 0)) }
         }
         val text = File(folder.root, "text").apply { writeText("<html>Kein Ton</html>".repeat(100)) }
-        assertThrows(IOException::class.java) { SongFile.write(context, text, File(folder.root, "ziel"), "T", "I") }
+        assertThrows(IOException::class.java) { SongFile.write(context, text, File(folder.root, "ziel"), Hit("u", "T", "I", "", 0)) }
     }
 }

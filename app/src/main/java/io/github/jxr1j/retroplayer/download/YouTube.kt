@@ -19,6 +19,7 @@ import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchExtractor
 import org.schabi.newpipe.extractor.search.SearchExtractor.NothingFoundException
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
@@ -29,20 +30,34 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 
 /** Ein Treffer der Suche. [title] und [artist] landen auch in der gespeicherten Datei. */
-data class Hit(val url: String, val title: String, val artist: String, val channel: String, val durationMs: Long)
+data class Hit(
+    val url: String, val title: String, val artist: String, val channel: String, val durationMs: Long,
+    /** Das Album, aus dessen Titelliste er stammt, und seine Nummer darin. */
+    val album: Album? = null, val number: Int = 0,
+) {
+    /** Einzeln und als Teil eines Albums geladen, sind es zwei Dateien. */
+    val key: String get() = if (album == null) url else "$url ${album.url}"
+}
+
+/** Ein Album. Auf Samplern ([various]) hat jeder Titel seinen eigenen Interpreten. */
+data class Album(val url: String, val title: String, val artist: String, val various: Boolean = false)
 
 /** Ein Teil der Treffer. [more] holt den nächsten, falls es einen gibt. */
-class HitPage(val hits: List<Hit>, val more: (() -> HitPage)?)
+class HitPage(val hits: List<Hit>, val more: (() -> HitPage)?, val albums: List<Album> = emptyList())
 
-/** Wonach gesucht wird: Lieder aus YouTube Music oder alle Videos, etwa für Live-Aufnahmen und Mixe. */
+/** Wonach gesucht wird: Lieder und Alben aus YouTube Music oder alle Videos, etwa für Live-Aufnahmen und Mixe. */
 enum class SearchKind(val filter: String) {
     SONGS(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
+    ALBUMS(YoutubeSearchQueryHandlerFactory.MUSIC_ALBUMS),
     VIDEOS(YoutubeSearchQueryHandlerFactory.VIDEOS),
 }
 
 /** Woher die Musik kommt. Alle Aufrufe gehen ins Netz und dürfen nicht im Haupt-Thread laufen. */
 interface MusicSource {
     fun search(text: String, kind: SearchKind): HitPage
+
+    /** Alle Titel eines Albums in ihrer Reihenfolge. */
+    fun tracks(album: Album): List<Hit>
 
     /** Die Adresse der Audiospur. Sie gilt nur kurze Zeit. */
     fun audioUrl(hit: Hit): String
@@ -68,12 +83,32 @@ class YouTube(private val http: Http) : MusicSource {
 
     private fun page(extractor: SearchExtractor, kind: SearchKind, items: InfoItemsPage<InfoItem>): HitPage {
         val hits = items.items.filterIsInstance<StreamInfoItem>()
-            // Laufende Übertragungen haben kein Ende und lassen sich nicht speichern.
-            .filter { it.streamType == StreamType.VIDEO_STREAM || it.streamType == StreamType.AUDIO_STREAM }
+            .filter(::isFinished)
             .map { hitOf(it.url, it.name, it.uploaderName.orEmpty(), it.duration, kind) }
+        // Ohne eigene Seite des Interpreten ist es ein Sampler.
+        val albums = items.items.filterIsInstance<PlaylistInfoItem>().map { Album(it.url, it.name.trim(), it.uploaderName.orEmpty().trim(), it.uploaderUrl == null) }
         val next = items.nextPage
-        return HitPage(hits, if (Page.isValid(next)) ({ page(extractor, kind, extractor.getPage(next)) }) else null)
+        return HitPage(hits, if (Page.isValid(next)) ({ page(extractor, kind, extractor.getPage(next)) }) else null, albums)
     }
+
+    override fun tracks(album: Album): List<Hit> {
+        val extractor = service.getPlaylistExtractor(album.url)
+        extractor.fetchPage()
+        val entries = ArrayList<Entry>()
+        var page = extractor.initialPage
+        while (true) {
+            page.items.filter(::isFinished).mapTo(entries) { Entry(it.url, it.name, it.uploaderName.orEmpty(), it.duration) }
+            val next = page.nextPage
+            if (!Page.isValid(next) || entries.size >= MAX_TRACKS) return tracksOf(album, entries)
+            page = extractor.getPage(next)
+        }
+    }
+
+    /** Laufende Übertragungen haben kein Ende und lassen sich nicht speichern. */
+    private fun isFinished(item: StreamInfoItem) = item.streamType == StreamType.VIDEO_STREAM || item.streamType == StreamType.AUDIO_STREAM
+
+    /** Ein Eintrag einer Titelliste, wie YouTube ihn liefert. */
+    class Entry(val url: String, val name: String, val channel: String, val seconds: Long)
 
     override fun audioUrl(hit: Hit): String {
         val extractor = service.getStreamExtractor(hit.url)
@@ -93,6 +128,13 @@ class YouTube(private val http: Http) : MusicSource {
             )
         }
 
+        fun tracksOf(album: Album, entries: List<Entry>): List<Hit> = entries.distinctBy { it.url }.mapIndexed { place, entry ->
+            val channel = entry.channel.removeSuffix(" - Topic").trim()
+            // Der Kanal heisst oft anders als der Interpret, etwa «BlurVEVO». Verlass ist auf ihn nur bei Samplern.
+            val artist = if (album.various && channel.isNotEmpty() && channel != COLLECTIVE) channel else album.artist
+            Hit(entry.url, entry.name.trim().removePrefix("${album.artist} - "), artist, channel, if (entry.seconds > 0) entry.seconds * 1000 else 0, album, place + 1)
+        }
+
         /** Die beste M4A-Spur, sonst die beste in Opus. Übersetzte Tonspuren zählen nur, wenn es nichts anderes gibt. */
         fun bestOf(streams: List<AudioStream>): AudioStream? = streams
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.format in FORMATS }
@@ -104,7 +146,21 @@ class YouTube(private val http: Http) : MusicSource {
                 ),
             )
 
+        /** Sammelkanal von YouTube für Titel ohne eigenen Interpreten. */
+        private const val COLLECTIVE = "Release"
+
+        /** Mehr hat kein Album. Schützt vor endlosen Listen. */
+        private const val MAX_TRACKS = 500
+
         private val FORMATS = setOf(MediaFormat.M4A, MediaFormat.WEBMA_OPUS)
+
+        /** Ob gleich danach auch jeder andere Titel daran scheitern würde. */
+        fun stopsAll(error: Exception) = when (error) {
+            is SignInConfirmNotBotException, is ReCaptchaException, is SaveException -> true
+            is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> true
+            is RejectedException -> error.tooMany
+            else -> false
+        }
 
         /** Was schiefging, in Worten für den Bildschirm. */
         fun explain(error: Exception): String = when (error) {

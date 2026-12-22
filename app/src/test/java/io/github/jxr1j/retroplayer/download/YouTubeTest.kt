@@ -30,6 +30,27 @@ class YouTubeTest {
         assertEquals(0, hit("Ohne Länge", "Kanal", SearchKind.VIDEOS, seconds = -1).durationMs)
     }
 
+    @Test fun `Albumtitel bekommen Nummer, Album und Interpret`() {
+        val album = Album("a", "Nordwand", "Föhnsturm")
+        val raw = listOf(
+            YouTube.Entry("1", "Seilschaft", "Föhnsturm - Topic", 187), YouTube.Entry("2", "Föhnsturm - Gletschermilch", "FoehnsturmVEVO", 0),
+            YouTube.Entry("1", "Seilschaft", "Föhnsturm - Topic", 187), YouTube.Entry("3", "Nachtzug", "", 60),
+        )
+        assertEquals(
+            listOf(
+                Hit("1", "Seilschaft", "Föhnsturm", "Föhnsturm", 187_000, album, 1), Hit("2", "Gletschermilch", "Föhnsturm", "FoehnsturmVEVO", 0, album, 2),
+                Hit("3", "Nachtzug", "Föhnsturm", "", 60_000, album, 3),
+            ),
+            YouTube.tracksOf(album, raw),
+        )
+    }
+
+    @Test fun `auf Samplern hat jeder Titel seinen eigenen Interpreten`() {
+        val sampler = Album("a", "Hits 99", "Various Artists", various = true)
+        val raw = listOf(YouTube.Entry("1", "Eins", "Blur - Topic", 1), YouTube.Entry("2", "Zwei", "Various Artists - Topic", 1), YouTube.Entry("3", "Drei", "Release - Topic", 1))
+        assertEquals(listOf("Blur", "Various Artists", "Various Artists"), YouTube.tracksOf(sampler, raw).map { it.artist })
+    }
+
     private fun stream(id: String, format: MediaFormat, bitrate: Int, type: AudioTrackType? = null, method: DeliveryMethod = DeliveryMethod.PROGRESSIVE_HTTP) =
         AudioStream.Builder().setId(id).setContent("https://example.org/$id", true).setMediaFormat(format).setAverageBitrate(bitrate)
             .setAudioTrackType(type).setDeliveryMethod(method).build()
@@ -54,6 +75,16 @@ class YouTubeTest {
         assertTrue("online" in YouTube.explain(java.net.UnknownHostException("www.youtube.com")))
         assertTrue("abgebrochen" in YouTube.explain(IOException("reset")))
         assertEquals("Kein Platz", YouTube.explain(SaveException("Kein Platz")))
+    }
+
+    @Test fun `Albumtitel liegen in einem Ordner und sind der Reihe nach benannt`() {
+        val album = Album("a", "Best of: 1/2", "AC/DC")
+        fun hit(artist: String, number: Int) = Hit("u", "Was nun", artist, "", 0, album, number)
+        assertEquals("AC DC - Best of 1 2", Downloads.folderName(hit("AC/DC", 1)))
+        assertEquals("01 Was nun.m4a", Downloads.fileName(hit("AC/DC", 1)))
+        assertEquals("112 Gast - Was nun.m4a", Downloads.fileName(hit("Gast", 112)))
+        assertNull(Downloads.folderName(Hit("u", "Was nun", "AC/DC", "", 0)))
+        assertEquals("Album", Downloads.folderName(Hit("u", "x", "", "", 0, Album("a", "???", ""), 1)))
     }
 
     @Test fun `Dateinamen sind überall erlaubt`() {

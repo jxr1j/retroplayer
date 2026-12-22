@@ -14,17 +14,17 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 
-/** Macht aus der Audiospur von YouTube eine gewöhnliche M4A-Datei mit Titel und Interpret. Der Ton bleibt unverändert. */
+/** Macht aus der Audiospur von YouTube eine gewöhnliche M4A-Datei mit Titel, Interpret und Album. Der Ton bleibt unverändert. */
 @OptIn(UnstableApi::class)
 object SongFile {
     @Throws(IOException::class)
-    fun write(context: Context, source: File, target: File, title: String, artist: String) {
+    fun write(context: Context, source: File, target: File, hit: Hit) {
         try {
             copyAudio(context, source, target)
         } catch (e: RuntimeException) {
             throw IOException("Unlesbare Audiospur", e) // So melden sich die Media3-Klassen bei kaputten Daten.
         }
-        addTags(target, title, artist)
+        addTags(target, hit)
     }
 
     private fun copyAudio(context: Context, source: File, target: File) {
@@ -58,7 +58,7 @@ object SongFile {
     }
 
     /** Hängt die Angaben so an, wie iTunes es tut. Das liest jeder Player, auch Android selbst. */
-    private fun addTags(file: File, title: String, artist: String) = RandomAccessFile(file, "rw").use { out ->
+    private fun addTags(file: File, hit: Hit) = RandomAccessFile(file, "rw").use { out ->
         var start = 0L
         while (true) {
             if (start + 8 > out.length()) throw IOException("Beschreibung fehlt")
@@ -71,7 +71,8 @@ object SongFile {
             start += length
         }
         val handler = box("hdlr", ByteArray(8) + "mdirappl".encodeToByteArray() + ByteArray(9))
-        val list = box("ilst", entry("\u00A9nam", title) + entry("\u00A9ART", artist))
+        val album = hit.album?.let { entry("\u00A9alb", it.title) + entry("aART", it.artist) + box("trkn", box("data", int(0) + int(0) + int(hit.number) + int(0))) }
+        val list = box("ilst", entry("\u00A9nam", hit.title) + entry("\u00A9ART", hit.artist) + (album ?: ByteArray(0)))
         val tags = box("udta", box("meta", ByteArray(4) + handler + list))
         val length = out.length()
         out.seek(length)

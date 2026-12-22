@@ -63,7 +63,7 @@ class SaveFolderTest {
         override fun queryChildDocuments(parent: String, projection: Array<String>?, order: String?) = cursor(projection, file(parent).list().orEmpty().map { "$parent/$it" })
         override fun createDocument(parent: String, mime: String, name: String): String {
             if (readOnly) throw FileNotFoundException("nur lesen")
-            return "$parent/$name".also { file(it).createNewFile() }
+            return "$parent/$name".also { if (mime == Document.MIME_TYPE_DIR) file(it).mkdir() else file(it).createNewFile() }
         }
         override fun openDocument(id: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
             if (full && "w" in mode) throw FileNotFoundException("voll")
@@ -147,6 +147,21 @@ class SaveFolderTest {
         assertEquals(null, library.containing(tree("Musik 2")))
         library.remove(library.state.value.folders.single())
         assertFalse(folder.isReady)
+    }
+
+    @Test fun `ein Album bekommt genau einen Unterordner`() {
+        folder.choose(tree("Musik"))
+        await { library.state.value.run { folders.isNotEmpty() && scanning.isEmpty() } }
+        assertEquals(null, folder.find("01 Eins.m4a", "Blur - Leisure"))
+        val uri = folder.save(song, "01 Eins.m4a", "Blur - Leisure")
+        folder.save(song, "02 Zwei.m4a", "blur - leisure")
+        assertEquals(listOf("01 Eins.m4a", "02 Zwei.m4a"), File(root, "Musik/Blur - Leisure").list()!!.sorted())
+        assertEquals(setOf("Neu", "Blur - Leisure"), File(root, "Musik").list()!!.toSet())
+        assertEquals(uri, folder.find("01 Eins.m4a", "Blur - Leisure"))
+        assertEquals(null, folder.find("03 Drei.m4a", "Blur - Leisure"))
+        folder.refreshLibrary()
+        await { library.state.value.folders.single().tracks.map { it.path to it.name } == listOf("Blur - Leisure" to "01 Eins.m4a", "Blur - Leisure" to "02 Zwei.m4a") }
+        assertTrue(library.state.value.folders.single().tracks.any { it.uri == uri })
     }
 
     @Test fun `ein bisher nur lesbarer Ordner braucht einmal eine neue Erlaubnis`() {
