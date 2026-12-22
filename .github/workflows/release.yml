@@ -2,86 +2,17 @@ name: APK bauen
 
 on:
   push:
-    branches: [main]
+    branches: [diagnose-emulator]
   workflow_dispatch:
 
 concurrency:
-  group: release
+  group: diagnose
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  release:
-    name: Signierte APK veröffentlichen
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: write # für das GitHub Release
-    env:
-      BUILD_NUMBER: ${{ github.run_number }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: gradle
-
-      - name: Tests
-        run: ./gradlew testDebugUnitTest lintRelease --console=plain --continue
-
-      - name: Testergebnisse anzeigen
-        if: always()
-        run: tools/ci-results.py app/build/test-results app/build/reports
-
-      - name: Signaturschlüssel bereitstellen
-        id: key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::warning title=Kein Signaturschlüssel::Die Secrets KEYSTORE_BASE64 und KEYSTORE_PASSWORD fehlen. Es entsteht keine APK. Anleitung: docs/SIGNIERUNG.md"
-            exit 0
-          fi
-          if ! problem=$(tools/check-key.sh "$RUNNER_TEMP/release.p12"); then
-            echo "::error title=Signaturschlüssel passt nicht::$problem Anleitung: docs/SIGNIERUNG.md"
-            exit 1
-          fi
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-
-      - name: APK bauen
-        if: steps.key.outputs.ready == 'true'
-        env:
-          KEYSTORE_FILE: ${{ runner.temp }}/release.p12
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: ./gradlew assembleRelease --console=plain
-
-      - name: APK prüfen
-        if: steps.key.outputs.ready == 'true'
-        run: tools/check-apk.sh app/build/outputs/apk/release/app-release.apk
-
-      - name: GitHub Release veröffentlichen
-        if: steps.key.outputs.ready == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version="0.1.$BUILD_NUMBER"
-          cp app/build/outputs/apk/release/app-release.apk "Yuamp-$version.apk"
-          if gh release view "v$version" > /dev/null 2>&1; then
-            gh release upload "v$version" "Yuamp-$version.apk" --clobber
-          else
-            gh release create "v$version" "Yuamp-$version.apk" \
-              --target "$GITHUB_SHA" --title "Yuamp $version" --generate-notes
-          fi
-
-      - name: Schlüssel löschen
-        if: always()
-        run: rm -f "$RUNNER_TEMP/release.p12"
-
   formate:
     name: App und Formate auf dem Emulator prüfen
     runs-on: ubuntu-24.04
@@ -114,8 +45,5 @@ jobs:
           arch: x86_64
           profile: pixel_6 # Bildschirm in der Grösse des Galaxy A54
           disable-animations: true
-          script: bash -o pipefail -c './gradlew connectedDebugAndroidTest --console=plain 2>&1 | tee "$RUNNER_TEMP/emulator.log"'
+          script: bash tools/diag.sh
 
-      - name: Testergebnisse anzeigen
-        if: always()
-        run: tools/ci-results.py app/build/outputs/androidTest-results --log "$RUNNER_TEMP/emulator.log"
