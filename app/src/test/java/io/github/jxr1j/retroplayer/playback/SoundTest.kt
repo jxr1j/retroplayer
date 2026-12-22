@@ -127,7 +127,7 @@ class SoundTest {
         assertTrue(analyzer.update(0.016f, isPlaying = true))
         var frames = 0
         while (analyzer.update(0.016f, isPlaying = false)) assertTrue(frames++ < 1_000)
-        assertTrue(analyzer.levels.all { it == 0f } && analyzer.peaks.all { it == 0f })
+        assertTrue(analyzer.levels.all { it == 0f })
     }
 
     @Test

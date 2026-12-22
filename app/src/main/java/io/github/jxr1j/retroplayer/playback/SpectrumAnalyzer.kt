@@ -12,14 +12,10 @@ class SpectrumAnalyzer(private val tap: SpectrumTap, val bars: Int = 21) {
     /** Balkenhöhe, 0 bis 1. */
     val levels = FloatArray(bars)
 
-    /** Die Striche über den Balken, die langsam nach unten fallen. */
-    val peaks = FloatArray(bars)
-
     private val samples = FloatArray(WINDOW)
     private val real = FloatArray(WINDOW)
     private val imaginary = FloatArray(WINDOW)
     private val hann = FloatArray(WINDOW) { (0.5 - 0.5 * cos(2 * PI * it / (WINDOW - 1))).toFloat() }
-    private val peakHold = FloatArray(bars)
 
     /** Geschätzte Stelle, die gerade aus dem Lautsprecher kommt. */
     private var playhead = 0.0
@@ -32,15 +28,7 @@ class SpectrumAnalyzer(private val tap: SpectrumTap, val bars: Int = 21) {
         for (bar in 0 until bars) {
             val target = if (hasSignal) height(bar) else 0f
             levels[bar] = maxOf(target, levels[bar] - FALL_PER_SECOND * elapsedSeconds).coerceIn(0f, 1f)
-            if (levels[bar] >= peaks[bar]) {
-                peaks[bar] = levels[bar]
-                peakHold[bar] = PEAK_HOLD_SECONDS
-            } else if (peakHold[bar] > 0) {
-                peakHold[bar] -= elapsedSeconds
-            } else {
-                peaks[bar] = (peaks[bar] - PEAK_FALL_PER_SECOND * elapsedSeconds).coerceAtLeast(levels[bar])
-            }
-            if (levels[bar] > 0 || peaks[bar] > 0) moving = true
+            if (levels[bar] > 0) moving = true
         }
         return moving
     }
@@ -90,8 +78,6 @@ class SpectrumAnalyzer(private val tap: SpectrumTap, val bars: Int = 21) {
         private const val RANGE_DB = 54f
         private const val TILT_DB = 18f
         private const val FALL_PER_SECOND = 1.8f
-        private const val PEAK_FALL_PER_SECOND = 0.45f
-        private const val PEAK_HOLD_SECONDS = 0.5f
 
         /** Schnelle Fouriertransformation an Ort und Stelle. Die Länge muss eine Zweierpotenz sein. */
         fun fft(real: FloatArray, imaginary: FloatArray) {

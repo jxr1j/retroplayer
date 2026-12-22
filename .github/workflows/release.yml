@@ -114,6 +114,8 @@ jobs:
           arch: x86_64
           profile: pixel_6 # Bildschirm in der Grösse des Galaxy A54
           disable-animations: true
+          # Der übliche Treiber «swiftshader_indirect» reisst bei den Farbverläufen der Regler den ganzen Emulator mit.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash -o pipefail -c './gradlew connectedDebugAndroidTest --console=plain 2>&1 | tee "$RUNNER_TEMP/emulator.log"'
 
       - name: Testergebnisse anzeigen
