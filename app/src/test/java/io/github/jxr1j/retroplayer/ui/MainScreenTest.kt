@@ -45,6 +45,7 @@ import io.github.jxr1j.retroplayer.download.SearchKind
 import io.github.jxr1j.retroplayer.library.MusicFolder
 import io.github.jxr1j.retroplayer.library.Tags
 import io.github.jxr1j.retroplayer.library.Track
+import io.github.jxr1j.retroplayer.playback.Design
 import io.github.jxr1j.retroplayer.playback.EqCurve
 import io.github.jxr1j.retroplayer.playback.EqPreset
 import io.github.jxr1j.retroplayer.playback.Loop
@@ -550,5 +551,96 @@ class MainScreenTest {
 
         tap("Erweitertes Fenster schliessen")
         assertFalse(app.settings.state.value.advanced)
+    }
+
+    @Test fun `der Knopf neben der Lupe wechselt das Design`() {
+        tap("Design wählen")
+        for (design in Design.entries) compose.onNodeWithText(design.label).assertIsDisplayed()
+        compose.onNodeWithText("Anime").performClick()
+        assertEquals(Design.ANIME, app.settings.state.value.design)
+        compose.waitForIdle()
+        assertTrue(lookOf(Design.ANIME) === Skin.look)
+        compose.onAllNodesWithText("Bello Winter").assertCountEquals(0)
+
+        tap("Design wählen")
+        compose.onNodeWithText("Original").performClick()
+        compose.waitForIdle()
+        assertTrue(lookOf(Design.ORIGINAL) === Skin.look)
+    }
+
+    @Test fun `ein Wechsel des Designs ändert sonst nichts`() {
+        app.settings.update { it.copy(speed = 125, advanced = true, semitones = 3, shuffle = true) }
+        val before = app.settings.state.value
+        for (design in Design.entries) {
+            tap("Design wählen")
+            compose.onNodeWithText(design.label).performClick()
+            assertEquals(before.copy(design = design), app.settings.state.value)
+        }
+    }
+
+    private val controls = listOf(
+        "Datei suchen", "Design wählen", "Erweiterte Funktionen", "In den Hintergrund", "Vollbild", "Beenden", "Position", "Lautstärke", "Tempo", "Langsamer um 0.01", "Schneller um 0.01",
+        "0.75", "1.00", "1.25", "1.50", "Zurück", "Wiedergabe", "Pause", "Stopp", "Weiter", "Ordner wählen", "Zufall", "Wiederholen", "TON", "A-B", "EQ",
+        "LISTE", "ORDNER", "TITEL", "ALBEN", "INTERPRETEN", "PLAYLISTS", "YOUTUBE", "Auf YouTube suchen", "LIEDER", "Alben auf YouTube", "VIDEOS", "Ordner für Downloads wählen",
+    )
+
+    private fun allDesigns(check: (Design) -> Unit) {
+        app.settings.update { it.copy(advanced = true) }
+        for (design in Design.entries) {
+            app.settings.update { it.copy(design = design) }
+            compose.waitForIdle()
+            check(design)
+        }
+    }
+
+    @Test fun `in jedem Design ist jedes Bedienelement da`() {
+        tab("YOUTUBE")
+        app.settings.update { it.copy(advanced = true) }
+        tap("Erweitertes Fenster einklappen")
+        scenario.onActivity { activity ->
+            val player: PlayerViewModel by activity.viewModels()
+            player.mutableUi.value = player.mutableUi.value.copy(title = "Seven Nation Army", artist = "The White Stripe", index = 0, codec = null, bitrate = 0, sampleRate = 0, bits = 0, channels = 0)
+        }
+        allDesigns { design ->
+            for (control in controls) compose.onNodeWithContentDescription(control).assertIsDisplayed()
+            picture("30-${design.name.lowercase()}")
+        }
+    }
+
+    @Test fun `in jedem Design gehen Auswahl, Eingabe, Tonhöhe und A-B-Schleife`() {
+        scenario.onActivity { activity ->
+            val player: PlayerViewModel by activity.viewModels()
+            player.mutableUi.value = player.mutableUi.value.copy(shuffle = false)
+        }
+        allDesigns { design ->
+            tap("Design wählen")
+            for (other in Design.entries) compose.onNodeWithText(other.label).assertIsDisplayed()
+            picture("32-${design.name.lowercase()}")
+            compose.onNodeWithText(design.label).performClick()
+
+            tap("TON")
+            tap("Einen Halbton höher")
+            tap("Tempo 1.00 fach")
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.onNode(hasSetTextAction()).performTextReplacement("1,00")
+            picture("33-${design.name.lowercase()}")
+            compose.onNodeWithText("SETZEN").performClick()
+            tap("A-B")
+            picture("34-${design.name.lowercase()}")
+            assertEquals(1, app.settings.state.value.semitones)
+            app.settings.update { it.copy(semitones = 0) }
+        }
+    }
+
+    @Test fun `jedes Design zeigt laufende Musik, Equalizer und Listen`() {
+        feedSpectrum()
+        tab("LISTE")
+        compose.mainClock.autoAdvance = false
+        playing(index = 0, isPlaying = true)
+        for (design in Design.entries) {
+            app.settings.update { it.copy(advanced = true, design = design, equalizer = EqPreset.ROCK.gains) }
+            compose.mainClock.advanceTimeBy(400)
+            picture("31-${design.name.lowercase()}")
+        }
     }
 }

@@ -55,7 +55,7 @@ fun ActionMenu(title: String, actions: List<MenuAction>, onClose: () -> Unit) = 
     LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         items(actions) { action ->
             Key({ onClose(); action.run() }, Modifier.fillMaxWidth().height(46.dp), active = action.chosen) {
-                Txt(action.label, Modifier.padding(horizontal = 8.dp), if (action.chosen) Skin.lime else Skin.textSoft, 14.sp, FontWeight.Medium, fixed = false)
+                Txt(action.label, Modifier.padding(horizontal = 8.dp), Skin.face(Role.PLAIN, action.chosen).text, 14.sp, FontWeight.Medium, fixed = false)
             }
         }
     }
@@ -71,7 +71,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
 private fun DialogButtons(confirm: String, enabled: Boolean, onConfirm: () -> Unit, onClose: () -> Unit) =
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextKey("ABBRECHEN", onClose, Modifier.weight(1f).height(44.dp), size = 13.sp)
-        TextKey(confirm.uppercase(), onConfirm, Modifier.weight(1f).height(44.dp), enabled, size = 13.sp)
+        TextKey(confirm.uppercase(), onConfirm, Modifier.weight(1f).height(44.dp), enabled, size = 13.sp, role = Role.ACCENT)
     }
 
 /** Fragt nach einem Text. Der Knopf ist erst frei, wenn [accept] zustimmt. */
@@ -107,26 +107,26 @@ fun PlaylistPicker(playlists: List<Playlist>, onClose: () -> Unit, onPick: (Play
         items(playlists, key = { it.id }) { playlist ->
             Key({ onClose(); onPick(playlist) }, Modifier.fillMaxWidth().height(46.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(playlist.name, Modifier.weight(1f), Skin.textSoft, 14.sp, FontWeight.Medium, fixed = false)
-                    Txt(titles(playlist.entries.size), color = Skin.textDim, size = 11.5.sp, fixed = false)
+                    Txt(playlist.name, Modifier.weight(1f), Skin.face(Role.PLAIN).text, 14.sp, FontWeight.Medium, fixed = false)
+                    Txt(titles(playlist.entries.size), color = if (Skin.look.light) Skin.text else Skin.textDim, size = 11.5.sp, fixed = false)
                 }
             }
         }
     }
 }
 
-/** Dunkles Eingabefeld mit grüner Schrift. */
+/** Eingabefeld in einer Zeile. */
 @Composable
 fun InputField(
     state: TextFieldState, description: String, modifier: Modifier = Modifier, options: KeyboardOptions = KeyboardOptions.Default,
     placeholder: String = "", onSubmit: () -> Unit = {}, trailing: @Composable () -> Unit = {},
 ) = BasicTextField(
     state, modifier.height(40.dp).semantics { contentDescription = description },
-    textStyle = TextStyle(color = Skin.lime, fontFamily = Skin.font, fontSize = 15.sp),
-    lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(Skin.lime),
+    textStyle = TextStyle(color = if (Skin.look.light) Skin.text else Skin.accent, fontFamily = Skin.look.font, fontSize = 15.sp),
+    lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(Skin.accent),
     keyboardOptions = options, onKeyboardAction = { onSubmit() },
     decorator = { field ->
-        Row(Modifier.well().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.inputWell().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 if (state.text.isEmpty()) Txt(placeholder, color = Skin.textDim, size = 13.5.sp, fixed = false)
                 field()

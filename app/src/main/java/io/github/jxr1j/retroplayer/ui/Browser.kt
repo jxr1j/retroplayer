@@ -222,7 +222,7 @@ private fun ColumnScope.FolderTab(app: App, library: LibraryState, ui: PlayerUi,
 /** Antippen spielt den Ordner, der Pfeil rechts öffnet ihn. */
 @Composable
 private fun FolderLine(name: String, detail: String, tracks: List<Track>, actions: BrowserActions, remove: MenuAction? = null, warn: Boolean = false, onOpen: () -> Unit) =
-    ListRow(name.uppercase(), detail, Symbol.FOLDER, { if (tracks.isEmpty()) actions.player.say("In «$name» ist keine abspielbare Musik.") else actions.play(tracks) }, detailColor = if (warn) Skin.orange else Skin.textDim) {
+    ListRow(name.uppercase(), detail, Symbol.FOLDER, { if (tracks.isEmpty()) actions.player.say("In «$name» ist keine abspielbare Musik.") else actions.play(tracks) }, detailColor = if (warn) Skin.signal else Skin.textDim) {
         RowButton(Symbol.MENU, "Aktionen für $name", {
             if (tracks.isEmpty() && remove != null) actions.show(BrowserDialog.Menu(name, listOf(remove)))
             else actions.trackMenu(name, tracks, listOfNotNull(remove))
@@ -355,7 +355,7 @@ private fun ColumnScope.FileSearch(index: LibraryIndex, library: LibraryState, u
         itemsIndexed(hits, key = { _, hit -> hit.track.uri }) { at, (track, place) ->
             val length = track.tags?.durationMs?.takeIf { it > 0 }?.let { " • ${formatTime(it)}" }.orEmpty()
             // Der Dateiname steht da, wie er ist, nicht in Grossbuchstaben.
-            ListRow(track.name, place + length, Symbol.NOTE, { actions.play(hits.map { it.track }, at) }, titleColor = if (track.uri == ui.uri) Skin.lime else Skin.text) {
+            ListRow(track.name, place + length, Symbol.NOTE, { actions.play(hits.map { it.track }, at) }, titleColor = if (track.uri == ui.uri) Skin.accent else Skin.text) {
                 RowButton(Symbol.MENU, "Aktionen für ${track.name}", { actions.trackMenu(track.name, listOf(track)) })
             }
         }

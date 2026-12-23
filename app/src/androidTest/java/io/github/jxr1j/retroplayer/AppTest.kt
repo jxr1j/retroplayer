@@ -90,6 +90,15 @@ class AppTest {
 
         assertScreenIsDrawnBetweenSystemBars()
 
+        // Ein anderes Design sieht nur anders aus, die Musik läuft dabei weiter.
+        for (design in listOf("Bello Winter", "ACDC", "Original")) {
+            find(By.desc("Design wählen")).click()
+            find(By.text(design)).click()
+            waitFor("Die Auswahl des Designs schliesst sich") { !device.hasObject(By.text("Stubentiger")) }
+            find(By.desc("Läuft"))
+            find(By.textContains("16-BIT / 8KHZ"))
+        }
+
         // Mit der Bildschirmtastatur: Das Fenster darf nicht verschwinden, wenn sie erscheint.
         find(By.desc("Tempo 1.00 fach")).click()
         find(By.text("SETZEN"))

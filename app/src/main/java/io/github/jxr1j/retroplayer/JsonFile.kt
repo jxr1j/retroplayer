@@ -12,7 +12,7 @@ import kotlinx.serialization.json.Json
 /** Speichert einen Wert als JSON. Ein Absturz beim Schreiben lässt immer die vorherige Fassung intakt. */
 class JsonFile<T>(file: File, private val serializer: KSerializer<T>) {
     private val atomicFile = AtomicFile(file)
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
     /** Der gespeicherte Wert oder `null`, wenn es keinen gibt oder er unlesbar ist. */
     @Synchronized

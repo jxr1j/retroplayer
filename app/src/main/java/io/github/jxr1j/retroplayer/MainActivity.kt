@@ -8,24 +8,40 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jxr1j.retroplayer.ui.AppWindow
 import io.github.jxr1j.retroplayer.ui.MainScreen
 import io.github.jxr1j.retroplayer.ui.PlayerViewModel
+import io.github.jxr1j.retroplayer.ui.lookOf
 
 class MainActivity : ComponentActivity() {
     private val player: PlayerViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty().substringBefore('-')
-        setContent { MainScreen(application as App, player, version, window = AppControls()) }
+        val app = application as App
+        setSystemBars(light = lookOf(app.settings.state.value.design).light)
+        setContent {
+            val settings by app.settings.state.collectAsStateWithLifecycle()
+            val light = lookOf(settings.design).light
+            LaunchedEffect(light) { setSystemBars(light) }
+            MainScreen(app, player, version, window = AppControls())
+        }
         // Nach dem Drehen oder aus der Liste der letzten Apps soll dieselbe Datei nicht nochmals starten.
         val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!again) openFile(intent)
+    }
+
+    /** Auf hellen Designs sind Uhr und Symbole von Android dunkel. */
+    private fun setSystemBars(light: Boolean) {
+        val style = if (light) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(style, style)
     }
 
     override fun onNewIntent(intent: Intent) {

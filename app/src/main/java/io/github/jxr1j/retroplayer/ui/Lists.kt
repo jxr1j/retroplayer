@@ -1,9 +1,11 @@
 package io.github.jxr1j.retroplayer.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -31,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -41,6 +45,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -80,16 +85,16 @@ fun TrackRow(
 ) = Row(
     modifier.fillMaxWidth()
         .drawBehind {
-            if (current || picked || lifted) drawRect(if (picked || lifted) Skin.keyTop else Skin.wellLit)
-            if (current) drawRect(Skin.lime, size = Size(3.5.dp.toPx(), size.height))
+            if (current || picked || lifted) drawRect(if (picked || lifted) Skin.look.picked else Skin.look.wellLit)
+            if (current) drawRect(Skin.accent, size = Size(3.5.dp.toPx(), size.height))
         }
         .clickable(onClick = onClick).semantics { selected = current || picked }.heightIn(min = TRACK_ROW).padding(start = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    val dim = if (current) Skin.lime else Skin.textDim
+    val dim = if (current) Skin.accent else Skin.textDim
     Txt(number.toString().padStart(2, '0'), color = dim, size = 13.sp, fixed = false)
     Txt("•", Modifier.padding(horizontal = 6.dp), dim, 13.sp, fixed = false)
-    Txt(line.uppercase(), Modifier.weight(1f), if (current) Skin.lime else Skin.text, 13.sp, fixed = false)
+    Txt(line.uppercase(), Modifier.weight(1f), if (current) Skin.accent else Skin.text, 13.sp, fixed = false)
     if (durationMs > 0) Txt("[${formatTime(durationMs)}]", Modifier.padding(start = 8.dp), dim, 13.sp, fixed = false)
     buttons()
 }
@@ -98,22 +103,37 @@ val TRACK_ROW = 38.dp
 
 /** Flacher Knopf am Ende einer Zeile. */
 @Composable
-fun RowButton(icon: Symbol, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconSize: Dp = 15.dp) = Box(
+fun RowButton(icon: Symbol, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconSize: Dp = 15.dp, image: Int? = null) = Box(
     modifier.width(38.dp).height(TRACK_ROW).clickable(onClickLabel = description, onClick = onClick).semantics { contentDescription = description },
     Alignment.Center,
-) { SymbolIcon(icon, size = iconSize, color = Skin.textDim) }
+) {
+    if (image != null) Image(painterResource(image), contentDescription = null, Modifier.size(iconSize * 1.3f)) else SymbolIcon(icon, size = iconSize, color = Skin.textDim)
+}
 
 /** Dunkles Feld mit einer Liste und einem Rollbalken. */
 @Composable
 fun ListWell(modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), empty: String? = null, content: LazyListScope.() -> Unit) =
-    Box(modifier.well()) {
-        if (empty != null) {
-            Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) { Txt(empty, color = Skin.textDim, maxLines = 10, align = TextAlign.Center, fixed = false) }
-        } else {
+    if (empty != null) {
+        Hint(empty, modifier)
+    } else {
+        Panel(null, modifier, Skin.look.listWell, Skin.look.listRim) {
             LazyColumn(Modifier.fillMaxSize().padding(end = 8.dp), state, PaddingValues(vertical = 6.dp), content = content)
             Scrollbar(state, Modifier.align(Alignment.CenterEnd))
         }
     }
+
+/** Was in einer leeren Liste steht. Die Figuren werden kleiner, wenn wenig Platz ist, und machen mit Tastatur ganz Platz. */
+@Composable
+private fun Hint(text: String, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val look = Skin.look
+    val place = if (maxHeight < 90.dp && look.hintTile == null) null else Place.HINT
+    val original = look.isOriginal
+    Panel(place, Modifier.fillMaxSize(), look.listWell, look.listRim, scale = if (look.hintTile != null) 1f else (maxHeight / 215.dp).coerceIn(0.55f, 1f), tile = look.hintTile) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = if (original) 24.dp else 16.dp), if (original) Alignment.Center else BiasAlignment(0f, -0.5f)) {
+            Txt(text, color = if (original) Skin.textDim else Skin.text, maxLines = 10, align = TextAlign.Center, fixed = false)
+        }
+    }
+}
 
 /** Schmaler Rollbalken zum Ziehen. Bei langen Listen kommt man damit schnell ans Ende. */
 @Composable
@@ -146,7 +166,7 @@ private fun Scrollbar(state: LazyListState, modifier: Modifier) {
                 val width = 4.dp.toPx()
                 val margin = 4.dp.toPx()
                 drawRoundRect(
-                    Skin.keyEdge, Offset(size.width - width - margin / 2, margin + at.coerceIn(0f, 1f) * (size.height - thumb - 2 * margin)), Size(width, thumb), CornerRadius(width / 2),
+                    Skin.look.scrollbar, Offset(size.width - width - margin / 2, margin + at.coerceIn(0f, 1f) * (size.height - thumb - 2 * margin)), Size(width, thumb), CornerRadius(width / 2),
                 )
             },
     )

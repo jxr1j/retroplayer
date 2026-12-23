@@ -1,12 +1,14 @@
 # Yuamp
 
-Audioplayer für Android in drei dunklen Fenstern: Player, Equalizer und Playlist. Keine Werbung, kein Tracking.
+Audioplayer für Android in drei Fenstern: Player, Equalizer und Playlist, in sieben Designs. Keine Werbung, kein Tracking.
 Ins Internet geht die App nur, wenn du bei YouTube suchst oder von dort etwas herunterlädst.
 
 **Herunterladen:** die neuste APK unter [Releases](https://github.com/jxr1j/retroplayer/releases/latest)
 (64-Bit-Geräte ab Android 8, entwickelt für das Galaxy A54).
 
 ![Yuamp: Equalizer, Playlist und Titelliste](docs/bild.png)
+
+![Die sechs weiteren Designs: K-Pop, ACDC, Anime, Bello, Bello Winter und Stubentiger](docs/designs.jpg)
 
 ## Bedienung
 - **Ordner:** «Ordner wählen» öffnet die Android-Dateiauswahl. Antippen spielt den Ordner samt Unterordnern, der Pfeil
@@ -16,6 +18,8 @@ Ins Internet geht die App nur, wenn du bei YouTube suchst oder von dort etwas he
 - **Liste:** die Warteschlange mit Spielzeiten. Einen Titel gedrückt halten und ziehen sortiert um.
   **ADD** fügt hinzu, **SEL** wählt Titel aus, **REM** entfernt sie, **MISC** speichert die Liste als Playlist.
 - **Lupe** oben im Player: sucht in allen Ordnern nach Dateinamen. Antippen spielt die Treffer ab dieser Datei.
+- **Farbpalette** neben der Lupe: wechselt zwischen den Designs Original, K-Pop, ACDC, Anime, Bello, Bello Winter und
+  Stubentiger. Bedienung, Musik und Einstellungen bleiben dabei gleich.
 - **Playlists** lassen sich nach Namen und nach Titeln darin durchsuchen, die Warteschlange über **MISC**.
 - **YouTube:** Titel oder Interpret suchen, unter **LIEDER**, **ALBEN** (beide YouTube Music) oder **VIDEOS**. **DOWNLOAD** speichert den
   Ton als M4A in dem Ordner, den du beim ersten Mal wählst. Er läuft im Hintergrund weiter, danach steht der Titel in der Bibliothek.
@@ -49,9 +53,11 @@ Die Nutzungsbedingungen von YouTube erlauben Downloads nicht. Ob eine private Ko
 - Tests: `./gradlew testDebugUnitTest`
 - Formate und Bedienung auf einem Emulator prüfen: `./gradlew connectedDebugAndroidTest`
 - Testdateien neu erzeugen: `tools/make-test-audio.sh`
+- Figuren und Verzierungen der Designs neu zeichnen: `tools/figuren.py`. Farben und Formen stehen in `ui/Looks.kt`.
 - Signaturschlüssel einrichten: [docs/SIGNIERUNG.md](docs/SIGNIERUNG.md)
 
 ## Lizenz
 GPL-3.0, vorgegeben durch die Decoder-Bibliothek [NextLib](https://github.com/anilbeesetti/nextlib) und durch
 [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor).
-Die Schrift Inter steht unter der [SIL Open Font License](docs/lizenzen).
+Die Schriften Inter, Asap, Archivo und Barlow stehen unter der [SIL Open Font License](docs/lizenzen).
+Die Figuren sind eigens für Yuamp gezeichnet.

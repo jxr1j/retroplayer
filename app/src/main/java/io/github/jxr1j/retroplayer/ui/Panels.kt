@@ -1,6 +1,7 @@
 package io.github.jxr1j.retroplayer.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,10 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.media3.common.Player
 import io.github.jxr1j.retroplayer.playback.EqPreset
 import io.github.jxr1j.retroplayer.playback.Equalizer
@@ -55,6 +59,7 @@ fun PositionSlider(ui: PlayerUi, positionMs: Long, settings: Settings, onPreview
         valueText = "${formatTime(positionMs)} von ${formatTime(duration)}",
         modifier = modifier,
         enabled = duration > 0,
+        track = Skin.look.position,
         marks = if (duration > 0) listOfNotNull(loop?.startMs, loop?.endMs).map { it.toFloat() / duration } else emptyList(),
         onFinished = {
             dragged?.let { onSeek((it * duration).toLong()) }
@@ -69,22 +74,25 @@ fun PositionSlider(ui: PlayerUi, positionMs: Long, settings: Settings, onPreview
 @Composable
 fun VolumeAndTempo(ui: PlayerUi, speed: Int, onVolume: (Int) -> Unit, onSpeed: (Int) -> Unit, modifier: Modifier = Modifier) =
     Row(modifier, Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+        val look = Skin.look
+        val icon = if (look.isOriginal) look.textDim else look.symbol
         Box {
-            SymbolIcon(Symbol.SPEAKER, size = 14.dp, color = Skin.textDim)
-            SymbolIcon(Symbol.SPEAKER_WAVES, size = 14.dp, color = Skin.textDim)
+            SymbolIcon(Symbol.SPEAKER, size = 14.dp, color = icon)
+            SymbolIcon(Symbol.SPEAKER_WAVES, size = 14.dp, color = icon)
         }
         VolumeSlider(ui, onVolume, Modifier.weight(1f).fillMaxHeight())
-        SymbolIcon(Symbol.BARS, size = 13.dp, color = Skin.textDim)
+        SymbolIcon(Symbol.BARS, size = 13.dp, color = icon)
         Spacer(Modifier.width(3.dp))
-        SymbolIcon(Symbol.DIAL, size = 14.dp, color = Skin.textDim)
+        SymbolIcon(Symbol.DIAL, size = 14.dp, color = icon)
         Slider(
             value = fraction(speed, Settings.MIN_SPEED, Settings.MAX_SPEED),
             onChange = { onSpeed(valueAt(it, Settings.MIN_SPEED, Settings.MAX_SPEED)) },
             description = "Tempo", valueText = Settings.formatSpeed(speed) + " fach",
             modifier = Modifier.weight(1f).fillMaxHeight(),
+            track = look.tempo,
             onDoubleTap = { onSpeed(Settings.NORMAL_SPEED) },
         )
-        SymbolIcon(Symbol.GAUGE, size = 14.dp, color = Skin.textDim)
+        SymbolIcon(look.tempoSymbol, size = 14.dp, color = icon)
     }
 
 @Composable
@@ -96,7 +104,7 @@ private fun VolumeSlider(ui: PlayerUi, onVolume: (Int) -> Unit, modifier: Modifi
         value = dragged ?: level,
         onChange = { dragged = it; set(it) },
         description = "Lautstärke", valueText = "${Math.round(level * 100)} Prozent",
-        modifier = modifier, enabled = ui.maxVolume > 0,
+        modifier = modifier, enabled = ui.maxVolume > 0, track = Skin.look.volume,
         onFinished = { dragged = null }, onTap = set,
     )
 }
@@ -104,40 +112,55 @@ private fun VolumeSlider(ui: PlayerUi, onVolume: (Int) -> Unit, modifier: Modifi
 /** Das Tempo auf 0.01 genau, dazu vier feste Werte. [onEdit] öffnet die Eingabe als Zahl. */
 @Composable
 fun TempoRow(speed: Int, onSpeed: (Int) -> Unit, onStep: (Int) -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(6.dp)) {
-    TextKey("−", { onStep(-1) }, Modifier.width(38.dp).fillMaxHeight(), size = 17.sp, description = "Langsamer um 0.01")
+    TextKey("−", { onStep(-1) }, Modifier.width(38.dp).fillMaxHeight(), size = if (Skin.look.isOriginal) 17.sp else 20.sp, description = "Langsamer um 0.01", role = Role.STEP)
     Box(
-        Modifier.width(62.dp).fillMaxHeight().well()
+        Modifier.zIndex(-1f).width(62.dp).fillMaxHeight().speedField()
             .combinedClickable(
                 remember { MutableInteractionSource() }, indication = null,
                 onClickLabel = "Tempo als Zahl eingeben", onDoubleClick = { onSpeed(Settings.NORMAL_SPEED) }, onClick = onEdit,
             )
             .semantics { contentDescription = "Tempo ${Settings.formatSpeed(speed)} fach" },
         Alignment.Center,
-    ) { Txt(Settings.formatSpeed(speed) + "×", color = Skin.lime, size = 15.sp, weight = FontWeight.SemiBold) }
-    TextKey("+", { onStep(1) }, Modifier.width(38.dp).fillMaxHeight(), size = 17.sp, description = "Schneller um 0.01")
+    ) {
+        val face = Skin.look.keys[Role.SPEED]?.first
+        Txt(Settings.formatSpeed(speed) + "×", color = face?.text ?: Skin.accent, size = 15.sp, weight = FontWeight.SemiBold, glow = face?.textGlow)
+        Stickers(Place.SPEED)
+    }
+    TextKey("+", { onStep(1) }, Modifier.width(38.dp).fillMaxHeight(), size = if (Skin.look.isOriginal) 17.sp else 20.sp, description = "Schneller um 0.01", role = Role.STEP)
     KeyGroup(
         SPEED_PRESETS.map { preset -> GroupKey(Settings.formatSpeed(preset), { onSpeed(preset) }, 1f, speed == preset, 11.5.sp) },
-        Modifier.weight(1f).fillMaxHeight(),
+        Modifier.weight(1f).fillMaxHeight(), Role.PRESET,
     )
+}
+
+/** Das Feld hinter dem Tempo: dunkel wie die Anzeigen oder in der Farbe, die das Design dafür hat. */
+@Composable
+private fun Modifier.speedField(): Modifier {
+    val look = Skin.look
+    if (!look.has(Role.SPEED)) return well()
+    return drawBehind {
+        val beyond = if (look.speedInset) 12.dp.toPx() else 0f
+        drawKey(look.face(Role.SPEED, false), look, Offset(-beyond, 0f), Size(size.width + 2 * beyond, size.height), shadow = !look.speedInset)
+    }
 }
 
 private val SPEED_PRESETS = listOf(75, 100, 125, 150)
 
 /** Die Tasten, daneben Zufall und Wiederholen als Schalter. */
 @Composable
-fun Transport(ui: PlayerUi, player: PlayerViewModel, onEject: () -> Unit, modifier: Modifier = Modifier) = Row(modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Transport(ui: PlayerUi, player: PlayerViewModel, onEject: () -> Unit, modifier: Modifier = Modifier) = Row(modifier.height(Skin.look.transportHeight), verticalAlignment = Alignment.CenterVertically) {
     KeyGroup(
         listOf(
-            GroupKey("Zurück", player::previous) { SymbolIcon(Symbol.PREVIOUS, size = 19.dp) },
-            GroupKey("Wiedergabe", player::resume) { SymbolIcon(Symbol.PLAY, size = 16.dp) },
-            GroupKey("Pause", player::togglePause) { SymbolIcon(Symbol.PAUSE, size = 16.dp) },
-            GroupKey("Stopp", player::stopPlaying) { SymbolIcon(Symbol.STOP, size = 16.dp) },
-            GroupKey("Weiter", player::next) { SymbolIcon(Symbol.NEXT, size = 19.dp) },
+            GroupKey("Zurück", player::previous, role = Role.PREVIOUS) { KeySymbol(Symbol.PREVIOUS, Role.PREVIOUS, 19.dp) },
+            GroupKey("Wiedergabe", player::resume, role = Role.PLAY) { KeySymbol(Symbol.PLAY, Role.PLAY, 16.dp) },
+            GroupKey("Pause", player::togglePause, role = Role.PAUSE) { KeySymbol(Symbol.PAUSE, Role.PAUSE, 16.dp) },
+            GroupKey("Stopp", player::stopPlaying, role = Role.STOP) { KeySymbol(Symbol.STOP, Role.STOP, 16.dp) },
+            GroupKey("Weiter", player::next, role = Role.NEXT) { KeySymbol(Symbol.NEXT, Role.NEXT, 19.dp) },
         ),
-        Modifier.weight(5f).fillMaxHeight(),
+        Modifier.weight(5f).fillMaxHeight(), Role.TRANSPORT, 4.dp,
     )
     Spacer(Modifier.width(7.dp))
-    Key(onEject, Modifier.weight(1f).fillMaxHeight(), "Ordner wählen") { SymbolIcon(Symbol.EJECT, size = 16.dp) }
+    Key(onEject, Modifier.weight(1f).fillMaxHeight(), "Ordner wählen", role = Role.EJECT) { KeySymbol(Symbol.EJECT, Role.EJECT, 16.dp) }
     Spacer(Modifier.width(10.dp))
     Column {
         Toggle("SHUFFLE", ui.shuffle, { player.toggleShuffle() }, Modifier.weight(1f), "Zufall", size = 10.5.sp)
@@ -149,7 +172,9 @@ fun Transport(ui: PlayerUi, player: PlayerViewModel, onEject: () -> Unit, modifi
         Toggle(label, ui.repeatMode != Player.REPEAT_MODE_OFF, { player.cycleRepeat() }, Modifier.weight(1f), "Wiederholen", repeat, 10.5.sp)
     }
     Spacer(Modifier.width(7.dp))
-    SymbolIcon(Symbol.APERTURE, size = 20.dp, color = Skin.textDim)
+    val emblem = Skin.look.emblem
+    if (emblem == null) SymbolIcon(Symbol.APERTURE, size = 20.dp, color = Skin.textDim)
+    else Image(painterResource(emblem), contentDescription = null, Modifier.width(48.dp))
 }
 
 /** Wie gross ein Fenster gerade ist. */
@@ -165,7 +190,7 @@ fun AdvancedWindow(
 ) {
     var open by rememberSaveable { mutableStateOf(AdvancedTab.EQUALIZER) }
     Window(
-        open.title, modifier,
+        open.title, modifier, WindowKind.ADVANCED,
         bar = {
             KeyGroup(
                 AdvancedTab.entries.map { tab ->
@@ -176,7 +201,7 @@ fun AdvancedWindow(
                     }
                     GroupKey(tab.label, { open = tab; if (fold == Fold.ROLLED) onFold(Fold.NORMAL) }, 1f, tab == open, 10.5.sp, "${tab.label}${if (inUse) ", aktiv" else ""}", dot = inUse)
                 },
-                Modifier.width(120.dp).height(27.dp),
+                Modifier.width(120.dp).height(if (Skin.look.isOriginal) 27.dp else 25.dp), Role.CHIP,
             )
             Spacer(Modifier.width(4.dp))
             FoldButtons("Erweitertes Fenster", fold, onFold) { onChange { it.copy(advanced = false) } }
@@ -206,8 +231,8 @@ private fun SoundControls(settings: Settings, onChange: ((Settings) -> Settings)
     Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Toggle("TONHÖHE BEIBEHALTEN", settings.keepPitch, { on -> onChange { it.copy(keepPitch = on) } }, Modifier.fillMaxHeight(), "Tonhöhe beibehalten")
         if (!settings.keepPitch) {
-            Box(Modifier.background(Skin.orange, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                Txt("KASSETTE", color = Skin.well, size = 10.sp, weight = FontWeight.SemiBold)
+            Box(Modifier.background(Skin.signal, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                Txt("KASSETTE", color = Skin.look.signalText, size = 10.sp, weight = FontWeight.SemiBold)
             }
         }
     }
@@ -221,8 +246,8 @@ private fun SoundControls(settings: Settings, onChange: ((Settings) -> Settings)
             onDoubleTap = { onChange { it.withSemitones(0) } },
         )
         TextKey("+", { onChange { it.withSemitones(it.semitones + 1) } }, Modifier.width(40.dp).fillMaxHeight(), size = 17.sp, description = "Einen Halbton höher")
-        Box(Modifier.width(66.dp).fillMaxHeight().well(), Alignment.Center) {
-            Txt(signed(settings.semitones) + " HT", color = Skin.lime, size = 15.sp, weight = FontWeight.SemiBold)
+        Box(Modifier.width(66.dp).fillMaxHeight().well(Skin.look.listWell), Alignment.Center) {
+            Txt(signed(settings.semitones) + " HT", color = Skin.accent, size = 15.sp, weight = FontWeight.SemiBold)
         }
     }
 }
@@ -263,8 +288,8 @@ private fun LoopControls(
 private fun PointKey(name: String, positionMs: Long?, description: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) =
     Key(onClick, modifier, description, enabled) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Txt(name, color = Skin.textSoft, size = 14.sp, weight = FontWeight.SemiBold)
-            Txt(positionMs?.let(::formatTimeExact) ?: "–:––", color = if (positionMs != null) Skin.lime else Skin.textDim, size = 13.sp, weight = FontWeight.Medium)
+            Txt(name, color = Skin.face(Role.PLAIN).text, size = 14.sp, weight = FontWeight.SemiBold)
+            Txt(positionMs?.let(::formatTimeExact) ?: "–:––", color = if (positionMs != null && !Skin.look.light) Skin.accent else if (Skin.look.light) Skin.text else Skin.textDim, size = 13.sp, weight = FontWeight.Medium)
         }
     }
 
@@ -327,7 +352,7 @@ private fun EqualizerCurve(gains: List<Int>, modifier: Modifier) = Canvas(modifi
             cubicTo(control1.x, control1.y, control2.x, control2.y, points[i + 1].x, points[i + 1].y)
         }
     }
-    drawPath(curve, Skin.curve, style = Stroke(1.5.dp.toPx()))
+    drawPath(curve, Skin.look.curve, style = Stroke(1.5.dp.toPx()))
 }
 
 private fun fraction(value: Int, min: Int, max: Int) = (value - min).toFloat() / (max - min)

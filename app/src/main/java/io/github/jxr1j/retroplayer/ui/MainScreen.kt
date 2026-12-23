@@ -25,11 +25,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jxr1j.retroplayer.App
+import io.github.jxr1j.retroplayer.playback.Design
 
 enum class Tab(val label: String) { QUEUE("LISTE"), FOLDERS("ORDNER"), TITLES("TITEL"), ALBUMS("ALBEN"), ARTISTS("INTERPRETEN"), PLAYLISTS("PLAYLISTS"), YOUTUBE("YOUTUBE") }
 
@@ -53,6 +61,8 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
     val position by player.position.collectAsStateWithLifecycle()
     val message by player.message.collectAsStateWithLifecycle()
     val settings by app.settings.state.collectAsStateWithLifecycle()
+    val look = remember(settings.design) { lookOf(settings.design).also { Skin.look = it } }
+    var choosingDesign by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(Tab.FOLDERS) }
     var listFold by rememberSaveable { mutableStateOf(Fold.NORMAL) }
     var advancedFold by rememberSaveable { mutableStateOf(Fold.NORMAL) }
@@ -71,31 +81,39 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
     BackHandler(findingFiles) { findingFiles = false }
 
     Column(
-        Modifier.fillMaxSize().background(Skin.ground).safeDrawingPadding().imePadding().padding(horizontal = 8.dp, vertical = 4.dp),
+        Modifier.fillMaxSize().background(look.ground).tiled(look.groundTile).safeDrawingPadding().imePadding().padding(horizontal = 8.dp, vertical = 4.dp),
         Arrangement.spacedBy(7.dp),
     ) {
         Window(
             "YUAMP v$version",
+            // Ist es eng, etwa mit Tastatur, zählt der Platz mehr als die Figur.
+            if (compact) Modifier else Modifier.padding(top = look.headroom),
+            WindowKind.PLAYER,
             bar = {
-                WindowButton(Symbol.SEARCH, "Datei suchen", 13.dp, findingFiles) {
+                WindowButton(Symbol.PALETTE, "Design wählen", 14.dp, framed = false) { choosingDesign = true }
+                WindowButton(Symbol.SEARCH, "Datei suchen", 13.dp, findingFiles, framed = false) {
                     findingFiles = !findingFiles
                     if (findingFiles && listFold == Fold.ROLLED) listFold = Fold.NORMAL
                 }
                 Spacer(Modifier.width(8.dp))
-                Toggle("ADV", settings.advanced, { on -> app.settings.update { it.copy(advanced = on) } }, Modifier.fillMaxHeight().padding(end = 8.dp), "Erweiterte Funktionen")
+                Toggle("ADV", settings.advanced, { on -> app.settings.update { it.copy(advanced = on) } }, Modifier.fillMaxHeight().padding(end = 8.dp), "Erweiterte Funktionen", pill = look.advPill, look = look.advToggle)
                 WindowButton(Symbol.MINIMIZE, "In den Hintergrund", onClick = window::minimize)
                 WindowButton(Symbol.MAXIMIZE, "Vollbild") { fullscreen = !fullscreen; window.setFullscreen(fullscreen) }
                 WindowButton(Symbol.CLOSE, "Beenden") { player.stopPlaying(); window.close() }
             },
         ) {
             if (!compact) {
-                Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 9.dp)) {
-                    PlayerDisplay(ui, preview ?: position, message, app.spectrum, Modifier.fillMaxWidth())
-                    PositionSlider(ui, position, settings, { preview = it }, player::seekTo, Modifier.padding(top = 3.dp).fillMaxWidth().height(28.dp))
+                Column(Modifier.meshBehindDisplay().padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 9.dp)) {
+                    val slider: @Composable (Modifier) -> Unit = { PositionSlider(ui, position, settings, { preview = it }, player::seekTo, it) }
+                    if (look.display.stacked) StackedDisplay(ui, preview ?: position, message, app.spectrum, Modifier.fillMaxWidth(), slider)
+                    else {
+                        PlayerDisplay(ui, preview ?: position, message, app.spectrum, Modifier.fillMaxWidth())
+                        slider(Modifier.padding(top = 3.dp).fillMaxWidth().height(28.dp))
+                    }
                     VolumeAndTempo(ui, settings.speed, player::setVolume, setSpeed, Modifier.fillMaxWidth().height(30.dp))
                     TempoRow(settings.speed, setSpeed, { step -> app.settings.update { it.withSpeed(it.speed + step) } }, { editingSpeed = true }, Modifier.padding(top = 4.dp).fillMaxWidth().height(34.dp))
                 }
-                Seam()
+                Seam(soft = true)
             }
             Transport(ui, player, pickFolder, Modifier.padding(horizontal = 12.dp, vertical = 9.dp).fillMaxWidth())
         }
@@ -116,7 +134,7 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
                     KeyGroup(
                         // Breite nach Wortlänge, damit alle Reiter in eine Zeile passen.
                         Tab.entries.map { GroupKey(it.label, { tab = it; findingFiles = false }, it.label.length + 2.5f, tab == it && !findingFiles, 9.5.sp) },
-                        Modifier.fillMaxWidth().height(34.dp),
+                        Modifier.fillMaxWidth().height(34.dp), Role.TAB,
                     )
                     Browser(app, player, ui, tab, { tab = it }, pickFolder, Modifier.fillMaxWidth().weight(1f), findingFiles)
                 }
@@ -124,7 +142,19 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
         )
     }
     // Bewusst hier und nicht in der Tempo-Zeile: Die verschwindet, sobald die Tastatur erscheint.
+    if (choosingDesign) {
+        ActionMenu("Design", Design.entries.map { MenuAction(it.label, it == settings.design) { app.settings.update { old -> old.copy(design = it) } } }) { choosingDesign = false }
+    }
     if (editingSpeed) SpeedDialog(settings.speed, { editingSpeed = false }, setSpeed)
+}
+
+/** Das Gitter hinter den oberen zwei Dritteln der Anzeigen, falls das Design eines hat. */
+@Composable
+private fun Modifier.meshBehindDisplay(): Modifier {
+    val tile = Skin.look.displayTile ?: return this
+    val mesh = ImageBitmap.imageResource(tile)
+    val brush = remember(mesh) { ShaderBrush(ImageShader(mesh, TileMode.Repeated, TileMode.Repeated)) }
+    return drawBehind { drawRect(brush, size = Size(size.width, 78.dp.toPx())) }
 }
 
 /** Kopfzeile einer Unteransicht mit Zurück-Knopf. */
@@ -132,8 +162,8 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
 fun SubHeader(title: String, onBack: () -> Unit, onPlay: (() -> Unit)?) {
     BackHandler(onBack = onBack)
     Row(Modifier.fillMaxWidth().height(38.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Key(onBack, Modifier.width(46.dp).fillMaxHeight(), "Zurück zur Übersicht") { SymbolIcon(Symbol.BACK, size = 15.dp) }
+        Key(onBack, Modifier.width(46.dp).fillMaxHeight(), "Zurück zur Übersicht") { KeySymbol(Symbol.BACK, size = 15.dp) }
         Txt(title.uppercase(), Modifier.weight(1f), size = 15.sp, weight = FontWeight.SemiBold, fixed = false)
-        if (onPlay != null) Key(onPlay, Modifier.width(46.dp).fillMaxHeight(), "Alles abspielen") { SymbolIcon(Symbol.PLAY, size = 15.dp) }
+        if (onPlay != null) Key(onPlay, Modifier.width(46.dp).fillMaxHeight(), "Alles abspielen") { KeySymbol(Symbol.PLAY, size = 15.dp) }
     }
 }

@@ -89,17 +89,32 @@ fun ColumnScope.YouTubeTab(app: App, player: PlayerViewModel) {
     val open = search.open
     if (open != null) AlbumTracks(open, downloads, app.youTubeSearch::close, start, app.downloads::cancel, player::play, row)
     else {
-        InputField(text, "Auf YouTube suchen", Modifier.fillMaxWidth(), KeyboardOptions(imeAction = ImeAction.Search), "Titel oder Interpret", onSubmit = submit) {
-            RowButton(Symbol.SEARCH, "Suchen", submit)
+        val beside = Skin.look.kindsBesideSearch
+        val field: @Composable (Modifier) -> Unit = { modifier ->
+            InputField(text, "Auf YouTube suchen", modifier, KeyboardOptions(imeAction = ImeAction.Search), "Titel oder Interpret", onSubmit = submit) {
+                RowButton(Symbol.SEARCH, "Suchen", submit, image = Skin.look.searchImage)
+            }
         }
-        KeyGroup(
-            listOf(
-                GroupKey("LIEDER", { app.youTubeSearch.search(text.text.toString(), SearchKind.SONGS) }, 1f, search.kind == SearchKind.SONGS, 11.sp),
-                GroupKey("ALBEN", { app.youTubeSearch.search(text.text.toString(), SearchKind.ALBUMS) }, 1f, search.kind == SearchKind.ALBUMS, 11.sp, "Alben auf YouTube"),
-                GroupKey("VIDEOS", { app.youTubeSearch.search(text.text.toString(), SearchKind.VIDEOS) }, 1f, search.kind == SearchKind.VIDEOS, 11.sp),
-            ),
-            Modifier.fillMaxWidth().height(32.dp),
-        )
+        val kinds: @Composable (Modifier) -> Unit = { modifier ->
+            val size = if (beside) 10.sp else 11.sp
+            KeyGroup(
+                listOf(
+                    GroupKey("LIEDER", { app.youTubeSearch.search(text.text.toString(), SearchKind.SONGS) }, 1f, search.kind == SearchKind.SONGS, size),
+                    GroupKey("ALBEN", { app.youTubeSearch.search(text.text.toString(), SearchKind.ALBUMS) }, 1f, search.kind == SearchKind.ALBUMS, size, "Alben auf YouTube"),
+                    GroupKey("VIDEOS", { app.youTubeSearch.search(text.text.toString(), SearchKind.VIDEOS) }, 1f, search.kind == SearchKind.VIDEOS, size, role = Role.LAST_KIND),
+                ),
+                modifier, Role.KIND,
+            )
+        }
+        if (beside) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+                field(Modifier.weight(1f))
+                kinds(Modifier.width(156.dp).height(32.dp))
+            }
+        } else {
+            field(Modifier.fillMaxWidth())
+            kinds(Modifier.fillMaxWidth().height(32.dp))
+        }
 
         // Was noch lädt, bleibt oben sichtbar, auch wenn man schon das Nächste sucht. Ohne Suche steht alles Geladene da.
         val found = remember(search.hits) { search.hits.mapTo(HashSet()) { it.url } }
@@ -130,14 +145,14 @@ fun ColumnScope.YouTubeTab(app: App, player: PlayerViewModel) {
                 }
             }
             // Treffer bleiben stehen, auch wenn das Nachladen scheitert.
-            search.problem?.let { problem -> item { Txt(problem, Modifier.padding(12.dp), Skin.orange, 12.sp, maxLines = 4, fixed = false) } }
+            search.problem?.let { problem -> item { Txt(problem, Modifier.padding(12.dp), Skin.signal, 12.sp, maxLines = 4, fixed = false) } }
         }
     }
 
     Row(Modifier.fillMaxWidth().height(34.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         val folder = settings.downloadFolder?.let(SaveFolder::nameOf)
-        Txt(if (folder == null) "NOCH KEIN ORDNER GEWÄHLT" else "SPEICHERT IN: ${folder.uppercase()}", Modifier.weight(1f), Skin.textDim, 11.5.sp)
-        TextKey(if (folder == null) "WÄHLEN" else "ÄNDERN", pickFolder, Modifier.width(74.dp).fillMaxHeight(), description = "Ordner für Downloads wählen")
+        Txt(if (folder == null) "NOCH KEIN ORDNER GEWÄHLT" else "SPEICHERT IN: ${folder.uppercase()}", Modifier.weight(1f), if (Skin.look.light) Skin.text else Skin.textDim, 11.5.sp)
+        TextKey(if (folder == null) "WÄHLEN" else "ÄNDERN", pickFolder, Modifier.width(74.dp).fillMaxHeight(), description = "Ordner für Downloads wählen", role = Role.ACCENT)
     }
 
     if (asking.isNotEmpty()) {
@@ -156,9 +171,9 @@ private fun statusOf(states: List<DownloadState>): Pair<String?, Color> {
     val done = states.count { it is DownloadState.Done }
     return when {
         states.isEmpty() -> null to Skin.textDim
-        states.any { it.active } -> "Lädt • $done von ${states.size}" to Skin.lime
-        done < states.size -> "${titles(states.size - done)} fehlgeschlagen" to Skin.orange
-        else -> "${titles(done)} gespeichert" to Skin.lime
+        states.any { it.active } -> "Lädt • $done von ${states.size}" to Skin.accent
+        done < states.size -> "${titles(states.size - done)} fehlgeschlagen" to Skin.signal
+        else -> "${titles(done)} gespeichert" to Skin.accent
     }
 }
 
@@ -195,8 +210,8 @@ private fun HitRow(hit: Hit, state: DownloadState?, onStart: () -> Unit, onCance
         val line = listOf(hit.artist.takeIf { it != hit.album?.artist }.orEmpty(), hit.title).filter(String::isNotEmpty).joinToString(" — ")
         Txt((number + line).uppercase(), size = 13.sp, maxLines = 2, fixed = false)
         when (state) {
-            is DownloadState.Failed -> Txt(state.reason, color = Skin.orange, size = 11.sp, maxLines = 4, fixed = false)
-            is DownloadState.Done -> Txt("Gespeichert", color = Skin.lime, size = 11.sp, fixed = false)
+            is DownloadState.Failed -> Txt(state.reason, color = Skin.signal, size = 11.sp, maxLines = 4, fixed = false)
+            is DownloadState.Done -> Txt("Gespeichert", color = Skin.accent, size = 11.sp, fixed = false)
             else -> Txt(
                 listOfNotNull(hit.channel.takeIf { it.isNotEmpty() && hit.album == null }, hit.durationMs.takeIf { it > 0 }?.let(::formatTime)).joinToString(" • "),
                 color = Skin.textDim, size = 11.sp, fixed = false,
@@ -219,13 +234,13 @@ private fun ProgressKey(text: String, percent: Int, hit: Hit, onCancel: () -> Un
     Key(onCancel, modifier, "Download von ${hit.title} abbrechen, $text") {
         Box(
             Modifier.fillMaxWidth().fillMaxHeight().padding(3.dp).drawBehind {
-                drawRect(Skin.well)
-                drawRect(Skin.limeDeep.copy(alpha = 0.45f), size = Size(size.width * percent / 100f, size.height))
+                drawRect(Skin.look.listWell)
+                drawRect(Skin.look.accentDeep.copy(alpha = 0.45f), size = Size(size.width * percent / 100f, size.height))
             },
             Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Txt(text, color = Skin.lime, size = 11.5.sp)
+                Txt(text, color = Skin.accent, size = 11.5.sp)
                 SymbolIcon(Symbol.CLOSE, size = 9.dp, color = Skin.textDim)
             }
         }

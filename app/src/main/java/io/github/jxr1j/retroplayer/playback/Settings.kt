@@ -46,6 +46,7 @@ data class Settings(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     /** Ordner für Downloads. Ohne ihn fragt die App beim ersten Download. */
     val downloadFolder: String? = null,
+    val design: Design = Design.ORIGINAL,
 ) {
     fun playbackParameters(): PlaybackParameters {
         val rate = speed / 100f
