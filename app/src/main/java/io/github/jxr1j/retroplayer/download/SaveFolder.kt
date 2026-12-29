@@ -14,10 +14,10 @@ class SaveFolder(private val resolver: ContentResolver, private val library: Lib
     private val current: Uri? get() = settings.state.value.downloadFolder?.let(Uri::parse)
 
     /** `false`, solange kein Ordner gewählt ist oder der Zugriff darauf fehlt. */
-    val isReady: Boolean get() = current?.let(library::canSaveTo) == true
+    val isReady: Boolean get() = settings.state.value.downloadFolder?.let(library::canSaveTo) == true
 
     fun choose(treeUri: Uri) {
-        library.addForSaving(treeUri)
+        library.addForSaving(treeUri.toString())
         settings.update { it.copy(downloadFolder = treeUri.toString()) }
     }
 
@@ -73,7 +73,7 @@ class SaveFolder(private val resolver: ContentResolver, private val library: Lib
     }
 
     fun refreshLibrary() {
-        current?.let(library::containing)?.let(library::rescan)
+        settings.state.value.downloadFolder?.let(library::containing)?.let(library::rescan)
     }
 
     companion object {

@@ -1,8 +1,5 @@
 package io.github.jxr1j.retroplayer.ui
 
-import android.content.ActivityNotFoundException
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -211,7 +208,7 @@ private fun ColumnScope.FolderTab(app: App, library: LibraryState, ui: PlayerUi,
             val unreachable = it.treeUri in library.unreachable && !scanning
             val remove = MenuAction("Ordner entfernen") {
                 actions.show(
-                    BrowserDialog.Confirm("Ordner entfernen", "«${it.name}» verschwindet aus der App. Die Dateien bleiben auf dem Handy.", "Entfernen") { app.library.remove(it) },
+                    BrowserDialog.Confirm("Ordner entfernen", "«${it.name}» verschwindet aus der App. Die Dateien bleiben $ON_DEVICE.", "Entfernen") { app.library.remove(it) },
                 )
             }
             FolderLine(it.name, statusOf(it, scanning, unreachable), it.tracks, actions, remove, unreachable) { openTree = it.treeUri; openPath = "" }
@@ -288,7 +285,7 @@ private fun ColumnScope.PlaylistTab(app: App, playlists: List<Playlist>, ui: Pla
             text,
         )
         val delete = {
-            actions.show(BrowserDialog.Confirm("Playlist löschen", "«${playlist.name}» löschen? Die Dateien bleiben auf dem Handy.", "Löschen") { app.playlists.delete(playlist.id) })
+            actions.show(BrowserDialog.Confirm("Playlist löschen", "«${playlist.name}» löschen? Die Dateien bleiben $ON_DEVICE.", "Löschen") { app.playlists.delete(playlist.id) })
         }
         ListFooter(playlist.entries) {
             RemoveKeys(playlist.entries, picking, actions, { rows -> app.playlists.remove(playlist.id, rows) }, "Ganze Playlist löschen", delete)
@@ -317,7 +314,7 @@ private fun ColumnScope.PlaylistTab(app: App, playlists: List<Playlist>, ui: Pla
                         listOf(
                             MenuAction("Umbenennen") { actions.show(BrowserDialog.RenamePlaylist(it.id, it.name)) },
                             MenuAction("Löschen") {
-                                actions.show(BrowserDialog.Confirm("Playlist löschen", "«${it.name}» löschen? Die Dateien bleiben auf dem Handy.", "Löschen") { app.playlists.delete(it.id) })
+                                actions.show(BrowserDialog.Confirm("Playlist löschen", "«${it.name}» löschen? Die Dateien bleiben $ON_DEVICE.", "Löschen") { app.playlists.delete(it.id) })
                             },
                         ),
                     )
@@ -362,19 +359,6 @@ private fun ColumnScope.FileSearch(index: LibraryIndex, library: LibraryState, u
     }
 }
 
-/** Öffnet die Ordnerauswahl von Android. */
-@Composable
-fun rememberFolderPicker(app: App, player: PlayerViewModel): () -> Unit {
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) app.library.add(uri) }
-    return {
-        try {
-            launcher.launch(null)
-        } catch (_: ActivityNotFoundException) {
-            player.say("Auf diesem Gerät fehlt die Android-Dateiauswahl.")
-        }
-    }
-}
-
 private fun lineOf(track: Track) = lineOf(track.title, track.artist)
 
 private fun emptyText(library: LibraryState, search: String, none: String) = when {
@@ -384,7 +368,6 @@ private fun emptyText(library: LibraryState, search: String, none: String) = whe
     else -> none
 }
 
-private const val EMPTY_LIBRARY = "Noch kein Ordner gewählt.\n\nTippe unter «Ordner» auf «Ordner wählen». Android erlaubt «Download» selbst nicht, einen Unterordner davon aber schon."
 
 private fun statusOf(folder: MusicFolder, scanning: Boolean, unreachable: Boolean): String {
     if (scanning) return "Wird eingelesen …"

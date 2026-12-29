@@ -23,7 +23,7 @@ object AudioFormats {
         if (fileName.startsWith("._")) return Kind.OTHER
         val extension = extensionOf(fileName)
         return when {
-            extension in playable -> Kind.PLAYABLE
+            extension in playable || extension in EXTRA_FORMATS -> Kind.PLAYABLE
             extension in unsupported -> Kind.UNSUPPORTED
             extension in notAudio -> Kind.OTHER
             mime == null || !mime.startsWith("audio/") -> Kind.OTHER

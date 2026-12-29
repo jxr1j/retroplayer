@@ -1,10 +1,5 @@
 package io.github.jxr1j.retroplayer.ui
 
-import android.content.ActivityNotFoundException
-import android.net.Uri
-import android.provider.DocumentsContract
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,21 +52,9 @@ fun ColumnScope.YouTubeTab(app: App, player: PlayerViewModel) {
     var waiting by remember { mutableStateOf(emptyList<Hit>()) }
     var asking by remember { mutableStateOf(emptyList<Hit>()) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            app.saveFolder.choose(uri)
-            app.downloads.start(waiting)
-        }
+    val pickFolder = rememberSaveFolderPicker(app, player) { picked ->
+        if (picked) app.downloads.start(waiting)
         waiting = emptyList()
-    }
-    val pickFolder = {
-        // Die Dateiauswahl öffnet sich gleich im bisherigen Ordner.
-        val near = settings.downloadFolder ?: app.library.state.value.folders.firstOrNull()?.treeUri
-        try {
-            picker.launch(near?.let(Uri::parse)?.let { DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it)) })
-        } catch (_: ActivityNotFoundException) {
-            player.say("Auf diesem Gerät fehlt die Android-Dateiauswahl.")
-        }
     }
     val start = { hits: List<Hit> -> if (app.saveFolder.isReady) app.downloads.start(hits) else asking = hits }
     val submit = {

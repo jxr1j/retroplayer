@@ -47,6 +47,6 @@ class QueueStoreTest {
         // MediaController überträgt die Adresse nicht, sie muss aus den Anfragedaten kommen.
         val sent = entries[1].toMediaItem().buildUpon().setUri(null as android.net.Uri?).build()
         assertNull(sent.localConfiguration)
-        assertEquals(entries[1], QueueEntry.of(sent))
+        assertEquals(entries[1], sent.toQueueEntry())
     }
 }

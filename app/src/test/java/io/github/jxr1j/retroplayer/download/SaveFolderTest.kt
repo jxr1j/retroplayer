@@ -18,6 +18,7 @@ import android.provider.DocumentsProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.jxr1j.retroplayer.library.Library
+import io.github.jxr1j.retroplayer.library.add
 import io.github.jxr1j.retroplayer.library.Tags
 import io.github.jxr1j.retroplayer.playback.SettingsStore
 import java.io.File
@@ -144,7 +145,7 @@ class SaveFolderTest {
         folder.refreshLibrary()
         await { library.state.value.folders.singleOrNull()?.tracks?.map { it.path to it.name } == listOf("Neu" to "Song.m4a") }
         // «Musik 2» fängt nur gleich an.
-        assertEquals(null, library.containing(tree("Musik 2")))
+        assertEquals(null, library.containing(tree("Musik 2").toString()))
         library.remove(library.state.value.folders.single())
         assertFalse(folder.isReady)
     }
@@ -166,7 +167,7 @@ class SaveFolderTest {
 
     @Test fun `ein bisher nur lesbarer Ordner braucht einmal eine neue Erlaubnis`() {
         app.contentResolver.takePersistableUriPermission(tree("Musik"), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        assertFalse(library.canSaveTo(tree("Musik")))
+        assertFalse(library.canSaveTo(tree("Musik").toString()))
         folder.choose(tree("Musik"))
         assertTrue(folder.isReady)
     }

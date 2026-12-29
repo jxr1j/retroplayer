@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
@@ -22,6 +23,8 @@ import io.github.jxr1j.retroplayer.library.TagReader
 import io.github.jxr1j.retroplayer.library.Track
 import io.github.jxr1j.retroplayer.playback.PlaybackService
 import io.github.jxr1j.retroplayer.playback.QueueEntry
+import io.github.jxr1j.retroplayer.playback.toMediaItem
+import io.github.jxr1j.retroplayer.playback.toQueueEntry
 import java.util.concurrent.ExecutionException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -39,34 +42,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-data class PlayerUi(
-    val uri: String? = null,
-    val title: String? = null,
-    val artist: String? = null,
-    val isPlaying: Boolean = false,
-    /** `0`, solange die Länge nicht bekannt ist. */
-    val durationMs: Long = 0,
-    /** Bit pro Sekunde. Bei diesen drei Angaben heisst `0` unbekannt. */
-    val bitrate: Int = 0,
-    val sampleRate: Int = 0,
-    val channels: Int = 0,
-    /** Bit pro Abtastwert, nur bei Formaten ohne Verlust. */
-    val bits: Int = 0,
-    /** Kurzname des Formats, etwa «FLAC». */
-    val codec: String? = null,
-    val queue: List<QueueEntry> = emptyList(),
-    /** Stelle in der Warteschlange, `-1` ohne Titel. */
-    val index: Int = -1,
-    val shuffle: Boolean = false,
-    val repeatMode: Int = Player.REPEAT_MODE_OFF,
-    /** Medienlautstärke des Handys in dessen Stufen. */
-    val volume: Int = 0,
-    val maxVolume: Int = 0,
-) {
-    val number: Int get() = index + 1
-    val count: Int get() = queue.size
-}
 
 /** Fernbedienung für den [PlaybackService]. */
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
@@ -268,7 +243,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun refresh(player: Player, queueChanged: Boolean) {
         val old = mutableUi.value
-        val queue = if (queueChanged) List(player.mediaItemCount, player::getMediaItemAt).mapNotNull(QueueEntry::of) else old.queue
+        val queue = if (queueChanged) List(player.mediaItemCount, player::getMediaItemAt).mapNotNull(MediaItem::toQueueEntry) else old.queue
         val item = player.currentMediaItem
         val duration = player.duration.takeIf { it != C.TIME_UNSET && item != null } ?: 0
         val format = playingFormat(player)
@@ -278,7 +253,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             artist = item?.let { player.mediaMetadata.artist?.toString() },
             isPlaying = player.isPlaying,
             durationMs = duration,
-            bitrate = bitrateOf(format, item?.let(QueueEntry::of)?.size ?: 0, duration),
+            bitrate = bitrateOf(format, item?.toQueueEntry()?.size ?: 0, duration),
             sampleRate = format?.sampleRate?.coerceAtLeast(0) ?: 0,
             channels = format?.channelCount?.coerceAtLeast(0) ?: 0,
             bits = bitsOf(format),

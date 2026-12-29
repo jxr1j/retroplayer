@@ -20,6 +20,8 @@ import io.github.jxr1j.retroplayer.playback.LoopController
 import io.github.jxr1j.retroplayer.playback.PlaybackService
 import io.github.jxr1j.retroplayer.playback.PlayerFactory
 import io.github.jxr1j.retroplayer.playback.QueueEntry
+import io.github.jxr1j.retroplayer.playback.toMediaItem
+import io.github.jxr1j.retroplayer.playback.toQueueEntry
 import io.github.jxr1j.retroplayer.playback.Settings
 import io.github.jxr1j.retroplayer.playback.SkipBrokenTracks
 import io.github.jxr1j.retroplayer.playback.SoundChain
@@ -179,7 +181,7 @@ class PlaybackTest {
             Thread.sleep(50)
         }
         assertEquals(setOf<String?>("wma2", "aiff16", "flac"), seen)
-        assertEquals(1L, onMain { QueueEntry.of(controller.getMediaItemAt(0)) }?.size)
+        assertEquals(1L, onMain { controller.getMediaItemAt(0).toQueueEntry() }?.size)
         onMain {
             controller.stop()
             controller.clearMediaItems()

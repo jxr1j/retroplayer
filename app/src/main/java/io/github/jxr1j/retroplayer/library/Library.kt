@@ -1,9 +1,5 @@
 package io.github.jxr1j.retroplayer.library
 
-import android.content.ContentResolver
-import android.content.Intent
-import android.net.Uri
-import android.provider.DocumentsContract
 import io.github.jxr1j.retroplayer.JsonFile
 import java.io.File
 import java.io.IOException
@@ -21,6 +17,27 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 
+/** Zugriff auf Ordner. Jedes System hat seinen eigenen; hier heisst ein Ordner einfach nach seiner Adresse, dem «key». */
+interface FolderAccess {
+    /** @throws IOException wenn der Ordner nicht mehr erreichbar ist. */
+    suspend fun scan(key: String): ScanResult
+
+    /** @throws IOException wenn der Ordner nicht mehr erreichbar ist. */
+    fun nameOf(key: String): String
+
+    /** Name, solange der Ordner noch nicht gelesen ist. */
+    fun fallbackName(key: String): String
+
+    /** Sichert den Zugriff dauerhaft. */
+    fun keep(key: String)
+    fun release(key: String)
+    fun isReadable(key: String): Boolean
+    fun isWritable(key: String): Boolean
+
+    /** Ob [inner] in [outer] liegt oder derselbe Ordner ist. */
+    fun contains(outer: String, inner: String): Boolean
+}
+
 data class LibraryState(
     val folders: List<MusicFolder> = emptyList(),
     /** Ordner, die gerade eingelesen werden. */
@@ -34,10 +51,9 @@ data class LibraryState(
 
 /** Die gewählten Ordner und ihre Titel. Der Zugriff wird dauerhaft gesichert und übersteht einen Neustart. */
 class Library(
-    private val resolver: ContentResolver,
+    private val access: FolderAccess,
     storage: File,
     private val scope: CoroutineScope,
-    private val scanner: FolderScanner = FolderScanner(resolver),
     private val readTags: (Track) -> Tags,
 ) {
     private val file = JsonFile(File(storage, "library.json"), ListSerializer(MusicFolder.serializer()))
@@ -52,12 +68,12 @@ class Library(
     init {
         scope.launch {
             val saved = withContext(Dispatchers.IO) { file.read() }.orEmpty()
-            val granted = resolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri.toString() }
+            val lost = saved.map { it.treeUri }.filterNot(access::isReadable)
             mutableState.update { current ->
                 val known = current.folders.map { it.treeUri }
                 current.copy(
                     folders = saved.filter { it.treeUri !in known } + current.folders,
-                    unreachable = current.unreachable + saved.map { it.treeUri }.filter { it !in granted },
+                    unreachable = current.unreachable + lost,
                     loaded = true,
                 )
             }
@@ -65,40 +81,25 @@ class Library(
         }
     }
 
-    fun add(treeUri: Uri) {
-        keepAccess(treeUri)
-        val key = treeUri.toString()
+    fun add(key: String) {
+        access.keep(key)
         mutableState.update { current ->
             if (current.folders.any { it.treeUri == key }) current
-            else current.copy(folders = current.folders + MusicFolder(key, fallbackName(treeUri)))
+            else current.copy(folders = current.folders + MusicFolder(key, access.fallbackName(key)))
         }
         rescan(listOf(key))
     }
 
-    /** Der eingelesene Ordner, in dem [treeUri] liegt. Das kann auch der Ordner selbst sein. */
-    fun containing(treeUri: Uri): MusicFolder? = state.value.folders.find { folder ->
-        val known = Uri.parse(folder.treeUri)
-        val inner = DocumentsContract.getTreeDocumentId(treeUri)
-        val outer = DocumentsContract.getTreeDocumentId(known)
-        known.authority == treeUri.authority && (inner == outer || inner.startsWith("$outer/"))
-    }
+    /** Der eingelesene Ordner, in dem [key] liegt. Das kann auch der Ordner selbst sein. */
+    fun containing(key: String): MusicFolder? = state.value.folders.find { access.contains(it.treeUri, key) }
 
-    /** Macht [treeUri] zum Speicherort für Downloads, samt Schreibzugriff. Die Titel daraus erscheinen in der Bibliothek. */
-    fun addForSaving(treeUri: Uri) {
+    /** Macht [key] zum Speicherort für Downloads, samt Schreibzugriff. Die Titel daraus erscheinen in der Bibliothek. */
+    fun addForSaving(key: String) {
         // Ein Unterordner eines gewählten Ordners wird schon eingelesen, sonst stünde jeder Titel zweimal da.
-        if (containing(treeUri) == null) add(treeUri) else keepAccess(treeUri)
+        if (containing(key) == null) add(key) else access.keep(key)
     }
 
-    fun canSaveTo(treeUri: Uri): Boolean =
-        resolver.persistedUriPermissions.any { it.uri == treeUri && it.isWritePermission } && containing(treeUri) != null
-
-    /** Sichert den Zugriff dauerhaft. Ohne das wäre er nach dem nächsten Neustart weg. */
-    private fun keepAccess(treeUri: Uri) = try {
-        resolver.takePersistableUriPermission(treeUri, READ_WRITE)
-    } catch (_: SecurityException) {
-        // Manche Anbieter erlauben nur das Lesen. Zum Abspielen genügt das.
-        resolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
+    fun canSaveTo(key: String): Boolean = access.isWritable(key) && containing(key) != null
 
     fun remove(folder: MusicFolder) {
         mutableState.update { current ->
@@ -107,11 +108,7 @@ class Library(
                 unreachable = current.unreachable - folder.treeUri,
             )
         }
-        try {
-            resolver.releasePersistableUriPermission(Uri.parse(folder.treeUri), READ_WRITE)
-        } catch (_: SecurityException) {
-            // Der Zugriff war schon weg, etwa weil der Ordner gelöscht wurde.
-        }
+        access.release(folder.treeUri)
         save()
     }
 
@@ -151,9 +148,8 @@ class Library(
     private suspend fun scanOne(key: String) {
         val scanned = try {
             withContext(Dispatchers.IO) {
-                val uri = Uri.parse(key)
-                val result = scanner.scan(uri)
-                MusicFolder(key, scanner.nameOf(uri), result.tracks, result.unsupported)
+                val result = access.scan(key)
+                MusicFolder(key, access.nameOf(key), result.tracks, result.unsupported)
             }
         } catch (_: IOException) {
             null
@@ -178,12 +174,7 @@ class Library(
         scope.launch(Dispatchers.IO) { saveLock.withLock { file.write(state.value.folders) } }
     }
 
-    private fun fallbackName(treeUri: Uri): String =
-        treeUri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.ifEmpty { null } ?: "Ordner"
-
     private companion object {
-        const val READ_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-
         const val TAG_READERS = 4
 
         /** So viele Titel erscheinen jeweils miteinander, damit die Ansichten nicht für jeden einzeln neu aufgebaut werden. */

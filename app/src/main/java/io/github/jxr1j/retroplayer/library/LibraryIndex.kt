@@ -53,7 +53,7 @@ class LibraryIndex(folders: List<MusicFolder>) {
     private fun groupAlbums(): List<TrackGroup> = all.filter { it.album != null }
         .groupBy { track ->
             // «Greatest Hits» gibt es oft. Ohne Albuminterpret entscheidet deshalb der Ordner, was zusammengehört.
-            val owner = track.tags?.albumArtist ?: (track.uri.substringBefore("/document/") + "/" + track.path.replace(DISC_FOLDER, ""))
+            val owner = track.tags?.albumArtist ?: (rootOf(track) + "/" + track.path.replace(DISC_FOLDER, ""))
             fold(track.album.orEmpty()) + "\n" + fold(owner)
         }
         .map { (key, tracks) ->
@@ -76,6 +76,11 @@ class LibraryIndex(folders: List<MusicFolder>) {
         private val ACCENTS = Regex("\\p{Mn}+")
 
         private val ALBUM_ORDER = compareBy<Track> { it.tags?.disc ?: 0 }.thenBy { it.tags?.number ?: 0 }.thenBy(NaturalOrder()) { it.name }
+
+        /** Der gewählte Ordner, zu dem ein Titel gehört. Auf dem Computer sind Adressen gewöhnliche Pfade. */
+        private fun rootOf(track: Track): String =
+            if ("/document/" in track.uri) track.uri.substringBefore("/document/")
+            else track.uri.removeSuffix(track.name).trimEnd('/').removeSuffix(track.path)
 
         private fun fold(text: String): String =
             Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase(Locale.ROOT)

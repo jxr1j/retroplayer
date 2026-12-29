@@ -82,6 +82,51 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/release.p12"
 
+  windows:
+    name: Windows-Version bauen und prüfen
+    needs: release # dieser Job legt den Release an
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: write # für das GitHub Release
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      PYTHONUTF8: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Tests und Installationsprogramm
+        run: |
+          set -o pipefail
+          ./gradlew :desktop:test :desktop:packageExe --console=plain --continue 2>&1 | tee "$RUNNER_TEMP/windows.log"
+
+      - name: Testergebnisse anzeigen
+        if: always()
+        run: python tools/ci-results.py desktop/build/test-results --log "$RUNNER_TEMP/windows.log"
+
+      - name: Installieren und ausprobieren
+        shell: pwsh
+        run: ./tools/check-windows.ps1 "desktop/build/compose/binaries/main/exe/Yuamp-0.1.$env:BUILD_NUMBER.exe"
+
+      - name: Zum GitHub Release hinzufügen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="0.1.$BUILD_NUMBER"
+          cp "desktop/build/compose/binaries/main/exe/Yuamp-$version.exe" "Yuamp-Windows-$version.exe"
+          gh release view "v$version" > /dev/null 2>&1 ||
+            gh release create "v$version" --target "$GITHUB_SHA" --title "Yuamp $version" --generate-notes
+          gh release upload "v$version" "Yuamp-Windows-$version.exe" --clobber
+
   formate:
     name: App und Formate auf dem Emulator prüfen
     runs-on: ubuntu-24.04

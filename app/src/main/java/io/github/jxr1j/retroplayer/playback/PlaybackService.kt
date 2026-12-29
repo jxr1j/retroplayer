@@ -107,7 +107,7 @@ class PlaybackService : MediaSessionService() {
     private inner class SaveQueue : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
-            val entries = List(player.mediaItemCount, player::getMediaItemAt).mapNotNull(QueueEntry::of)
+            val entries = List(player.mediaItemCount, player::getMediaItemAt).mapNotNull(MediaItem::toQueueEntry)
             writer.launch { store.saveEntries(entries) }
             savePlace()
         }
@@ -148,7 +148,7 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<List<MediaItem>> =
             // Nur die eigene Oberfläche darf Titel einreihen, sonst könnte jede App beliebige Dateien öffnen lassen.
             if (controller.packageName != packageName) Futures.immediateFailedFuture(UnsupportedOperationException())
-            else Futures.immediateFuture(mediaItems.mapNotNull { QueueEntry.of(it)?.toMediaItem() })
+            else Futures.immediateFuture(mediaItems.mapNotNull { it.toQueueEntry()?.toMediaItem() })
 
         /** Kopfhörertaste oder Wiedergabekarte, nachdem Android die App beendet hat. */
         override fun onPlaybackResumption(

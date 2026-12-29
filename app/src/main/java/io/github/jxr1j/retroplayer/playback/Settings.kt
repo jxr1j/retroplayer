@@ -114,4 +114,7 @@ class SettingsStore(storage: File, scope: CoroutineScope) {
     }
 
     fun update(change: (Settings) -> Settings) = mutableState.update(change)
+
+    /** Speichert sofort, für den Moment vor dem Beenden. */
+    fun save() = file.write(state.value)
 }

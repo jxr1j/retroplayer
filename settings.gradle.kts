@@ -19,4 +19,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "retroplayer"
-include(":app")
+include(":app", ":desktop")

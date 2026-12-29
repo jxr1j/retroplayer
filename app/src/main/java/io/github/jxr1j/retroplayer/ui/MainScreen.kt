@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,10 +55,14 @@ interface AppWindow {
     fun close()
 }
 
-/** Der ganze Bildschirm: Player, erweiterte Funktionen und Liste als drei Fenster untereinander. */
+/**
+ * Der ganze Bildschirm: Player, erweiterte Funktionen und Liste als drei Fenster untereinander.
+ * Mit [wide] steht die Liste rechts neben den anderen beiden, für breite Fenster am Computer.
+ * Gibt es nur ein Design, fehlt der Knopf zum Wechseln.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWindow) {
+fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWindow, designs: List<Design> = Design.entries, wide: Boolean = false) {
     val ui by player.ui.collectAsStateWithLifecycle()
     val position by player.position.collectAsStateWithLifecycle()
     val message by player.message.collectAsStateWithLifecycle()
@@ -74,23 +80,20 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
     val setSpeed = { speed: Int -> app.settings.update { it.withSpeed(speed) } }
 
     // Mit offener Tastatur oder grosser Liste bleiben vom Player nur Titelleiste und Tasten.
-    val compact = WindowInsets.isImeVisible || listFold == Fold.LARGE
+    val compact = !wide && (WindowInsets.isImeVisible || listFold == Fold.LARGE)
 
     // Statt sich zu beenden, geht die App in den Hintergrund. Sonst verlöre sie den Zugriff auf Dateien aus «Öffnen mit».
     BackHandler(onBack = window::minimize)
     BackHandler(findingFiles) { findingFiles = false }
 
-    Column(
-        Modifier.fillMaxSize().background(look.ground).tiled(look.groundTile).safeDrawingPadding().imePadding().padding(horizontal = 8.dp, vertical = 4.dp),
-        Arrangement.spacedBy(7.dp),
-    ) {
+    val playerWindows: @Composable () -> Unit = {
         Window(
             "YUAMP v$version",
             // Ist es eng, etwa mit Tastatur, zählt der Platz mehr als die Figur.
             if (compact) Modifier else Modifier.padding(top = look.headroom),
             WindowKind.PLAYER,
             bar = {
-                WindowButton(Symbol.PALETTE, "Design wählen", 14.dp, framed = false) { choosingDesign = true }
+                if (designs.size > 1) WindowButton(Symbol.PALETTE, "Design wählen", 14.dp, framed = false) { choosingDesign = true }
                 WindowButton(Symbol.SEARCH, "Datei suchen", 13.dp, findingFiles, framed = false) {
                     findingFiles = !findingFiles
                     if (findingFiles && listFold == Fold.ROLLED) listFold = Fold.NORMAL
@@ -120,6 +123,8 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
         if (settings.advanced && !compact) {
             AdvancedWindow(ui, settings, app.settings::update, player::exactPosition, player::say, advancedFold, { advancedFold = it })
         }
+    }
+    val listWindow: @Composable (Modifier) -> Unit = { room ->
         Window(
             when {
                 findingFiles -> "YUAMP SUCHE"
@@ -127,7 +132,7 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
                 tab == Tab.YOUTUBE -> "YUAMP DOWNLOAD"
                 else -> "YUAMP BIBLIOTHEK"
             },
-            if (listFold == Fold.ROLLED) Modifier else Modifier.weight(1f),
+            if (listFold == Fold.ROLLED) Modifier else room,
             bar = { FoldButtons("Liste", listFold, { listFold = it }) { if (findingFiles) findingFiles = false else if (tab == Tab.QUEUE) listFold = Fold.ROLLED else tab = Tab.QUEUE } },
             content = if (listFold == Fold.ROLLED) null else ({
                 Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp)) {
@@ -141,12 +146,27 @@ fun MainScreen(app: App, player: PlayerViewModel, version: String, window: AppWi
             }),
         )
     }
+    val frame = Modifier.fillMaxSize().background(look.ground).tiled(look.groundTile).safeDrawingPadding().imePadding().padding(horizontal = 8.dp, vertical = 4.dp)
+    if (wide) {
+        Row(frame, Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.width(PLAYER_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) { playerWindows() }
+            Column(Modifier.weight(1f).fillMaxHeight()) { listWindow(Modifier.weight(1f)) }
+        }
+    } else {
+        Column(frame, Arrangement.spacedBy(7.dp)) {
+            playerWindows()
+            listWindow(Modifier.weight(1f))
+        }
+    }
     // Bewusst hier und nicht in der Tempo-Zeile: Die verschwindet, sobald die Tastatur erscheint.
     if (choosingDesign) {
-        ActionMenu("Design", Design.entries.map { MenuAction(it.label, it == settings.design) { app.settings.update { old -> old.copy(design = it) } } }) { choosingDesign = false }
+        ActionMenu("Design", designs.map { MenuAction(it.label, it == settings.design) { app.settings.update { old -> old.copy(design = it) } } }) { choosingDesign = false }
     }
     if (editingSpeed) SpeedDialog(settings.speed, { editingSpeed = false }, setSpeed)
 }
+
+/** Breite der linken Spalte, wenn die Liste daneben steht. Entspricht etwa einem Handy. */
+val PLAYER_WIDTH = 410.dp
 
 /** Das Gitter hinter den oberen zwei Dritteln der Anzeigen, falls das Design eines hat. */
 @Composable
