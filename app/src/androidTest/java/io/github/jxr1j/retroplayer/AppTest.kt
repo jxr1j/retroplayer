@@ -61,7 +61,7 @@ class AppTest {
 
     @Test
     fun pickFolderPlayInBackgroundAndOpenWith() {
-        val first = addMusic("Blechtest", "01 Morgenrot.wav", twoMinuteTone(), "audio/x-wav")
+        val first = addMusic("Blechtest", "01 Morgenrot.wav", tenMinuteTone(), "audio/x-wav")
         addMusic("Blechtest", "02 Mittag.flac", asset("flac.flac"), "audio/flac")
         addMusic("Blechtest/Abend", "03 Abendrot.mp3", asset("mp3.mp3"), "audio/mpeg")
 
@@ -213,10 +213,10 @@ class AppTest {
 
     private fun asset(name: String): ByteArray = instrumentation.context.assets.open(name).use { it.readBytes() }
 
-    /** Lang genug, dass während des ganzen Tests derselbe Titel läuft. */
-    private fun twoMinuteTone(): ByteArray {
+    /** Lang genug, dass während des ganzen Tests derselbe Titel läuft, auch auf einem langsamen Emulator. */
+    private fun tenMinuteTone(): ByteArray {
         val rate = 8_000
-        val samples = rate * 120
+        val samples = rate * 600
         val wav = ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN)
         wav.put("RIFF".toByteArray()).putInt(36 + samples * 2).put("WAVEfmt ".toByteArray()).putInt(16)
         wav.putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
