@@ -48,6 +48,8 @@ App pro Ordner. Auch WMA 1, WMA Pro und WMA Lossless gehen nicht, sie werden mit
 Bedienung und Aussehen entsprechen dem Design «Original» der Android-App. Unterschiede:
 - **Installieren:** Das Programm ist nicht bei Microsoft registriert. Warnt Windows, auf **Weitere Informationen** und
   **Trotzdem ausführen** klicken. Administratorrechte braucht es nicht. Eine neue Version ersetzt die alte, alle Daten bleiben.
+- **«Ein Teil dieser App wurde blockiert»:** Das ist die intelligente App-Steuerung (Smart App Control) von Windows 11. Sie sperrt
+  unsignierte Programme und kennt keine Ausnahmen für einzelne. Solange sie an ist, läuft Yuamp auf diesem Computer nicht.
 - **Formate:** alle von Android und zusätzlich WavPack und WMA 1. APE, Musepack, TTA, TAK, Shorten und DSD kann der Decoder
   auch, dafür fehlen aber Testdateien.
 - **Fenster:** an der Titelleiste verschieben, am Rand vergrössern. Ist es breit genug, steht die Liste neben dem Player.
