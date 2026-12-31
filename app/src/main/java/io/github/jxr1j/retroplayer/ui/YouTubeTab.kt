@@ -74,7 +74,7 @@ fun ColumnScope.YouTubeTab(app: App, player: PlayerViewModel) {
     else {
         val beside = Skin.look.kindsBesideSearch
         val field: @Composable (Modifier) -> Unit = { modifier ->
-            InputField(text, "Auf YouTube suchen", modifier, KeyboardOptions(imeAction = ImeAction.Search), "Titel oder Interpret", onSubmit = submit) {
+            InputField(text, "Auf YouTube suchen", modifier, KeyboardOptions(imeAction = ImeAction.Search), "Titel, Interpret oder Link", onSubmit = submit) {
                 RowButton(Symbol.SEARCH, "Suchen", submit, image = Skin.look.searchImage)
             }
         }
@@ -109,12 +109,12 @@ fun ColumnScope.YouTubeTab(app: App, player: PlayerViewModel) {
         val empty = when {
             rows.isNotEmpty() || albums.isNotEmpty() -> null
             search.busy -> "Suche läuft …"
-            else -> search.problem ?: "Suche Lieder oder ganze Alben und lade sie in deinen Ordner.\n\nNur dafür geht Yuamp ins Internet."
+            else -> search.problem ?: "Suche Lieder oder ganze Alben und lade sie in deinen Ordner. Auch Links zu Videos und Playlists kannst du oben einfügen.\n\nNur dafür geht Yuamp ins Internet."
         }
         ListWell(Modifier.fillMaxWidth().weight(1f), list, empty) {
             items(albums, key = { it.url }) { album ->
-                val (status, color) = statusOf(inAlbums.filter { it.hit.album == album }.map { it.state })
-                ListRow(album.title.uppercase(), status ?: album.artist, Symbol.DISC, { app.youTubeSearch.open(album) }, color) {
+                val (status, color) = statusOf(inAlbums.filter { it.hit.album?.url == album.url }.map { it.state })
+                ListRow(album.title.uppercase(), status ?: album.artist.ifEmpty { "Playlist" }, Symbol.DISC, { app.youTubeSearch.open(album) }, color) {
                     RowButton(Symbol.OPEN, "${album.title} öffnen", { app.youTubeSearch.open(album) })
                 }
             }
@@ -170,12 +170,13 @@ private fun ColumnScope.AlbumTracks(
     val states = open.tracks.map { downloads[it.key]?.state }
     val saved = open.tracks.zip(states).mapNotNull { (hit, state) -> (state as? DownloadState.Done)?.let { entryOf(hit, it.uri) } }
     val missing = open.tracks.size - saved.size
+    val name = if (open.album.playlist) "Playlist" else "Album"
     val key = Modifier.fillMaxWidth().height(38.dp)
     when {
         open.tracks.isEmpty() -> Unit
-        states.any { it?.active == true } -> TextKey("${saved.size} VON ${open.tracks.size} GELADEN — ABBRECHEN", { onCancel(open.tracks) }, key, active = true, description = "Album abbrechen")
-        missing == 0 -> TextKey("ALBUM ABSPIELEN", { onPlay(saved) }, key, active = true)
-        else -> TextKey(if (saved.isEmpty()) "ALBUM LADEN — ${titles(missing).uppercase()}" else "REST LADEN — ${titles(missing).uppercase()}", { onStart(open.tracks) }, key, description = "Album laden")
+        states.any { it?.active == true } -> TextKey("${saved.size} VON ${open.tracks.size} GELADEN — ABBRECHEN", { onCancel(open.tracks) }, key, active = true, description = "$name abbrechen")
+        missing == 0 -> TextKey("${name.uppercase()} ABSPIELEN", { onPlay(saved) }, key, active = true)
+        else -> TextKey(if (saved.isEmpty()) "${name.uppercase()} LADEN — ${titles(missing).uppercase()}" else "REST LADEN — ${titles(missing).uppercase()}", { onStart(open.tracks) }, key, description = "$name laden")
     }
     ListWell(Modifier.fillMaxWidth().weight(1f), empty = if (open.busy) "Titel werden geholt …" else open.problem) {
         items(open.tracks, key = { it.key }) { row(it) }

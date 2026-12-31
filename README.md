@@ -25,6 +25,7 @@ Ins Internet geht die App nur, wenn du bei YouTube suchst oder von dort etwas he
 - **YouTube:** Titel oder Interpret suchen, unter **LIEDER**, **ALBEN** (beide YouTube Music) oder **VIDEOS**. **DOWNLOAD** speichert den
   Ton als M4A in dem Ordner, den du beim ersten Mal wählst. Er läuft im Hintergrund weiter, danach steht der Titel in der Bibliothek.
   **ALBUM LADEN** legt alle Titel eines Albums der Reihe nach in einen eigenen Unterordner und lädt später nur nach, was fehlt.
+  Statt eines Suchbegriffs geht auch ein **Link** zu einem Video oder einer Playlist (öffentlich oder nicht gelistet, bis 500 Titel).
 - **Regler:** oben die Stelle im Titel, darunter links die Lautstärke des Handys und rechts das Tempo.
 - **Tempo:** 0.25× bis 3.00×. Zahl antippen, um sie einzugeben. Doppeltipp auf Regler oder Zahl setzt auf 1.00× zurück.
 - **⏏** öffnet die Ordnerauswahl. **REPEAT** wechselt zwischen aus, ganze Liste und einem Titel (REPEAT 1).

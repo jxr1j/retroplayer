@@ -40,8 +40,10 @@ import io.github.jxr1j.retroplayer.download.DownloadState
 import io.github.jxr1j.retroplayer.download.Hit
 import io.github.jxr1j.retroplayer.download.HitPage
 import io.github.jxr1j.retroplayer.download.MusicSource
+import io.github.jxr1j.retroplayer.download.OpenAlbum
 import io.github.jxr1j.retroplayer.download.RejectedException
 import io.github.jxr1j.retroplayer.download.SearchKind
+import io.github.jxr1j.retroplayer.download.YouTubeLink
 import io.github.jxr1j.retroplayer.library.MusicFolder
 import io.github.jxr1j.retroplayer.library.Tags
 import io.github.jxr1j.retroplayer.library.Track
@@ -468,6 +470,27 @@ class MainScreenTest {
         compose.onNodeWithText("BAND 25").performClick()
         tap("Zurück zur Übersicht")
         compose.onNodeWithText("BAND 25").assertIsDisplayed()
+    }
+
+    @Test fun `ein eingefügter Link öffnet die Playlist`() {
+        val list = Album("https://y/p", "Zum Üben", "", playlist = true)
+        val tracks = hits.mapIndexed { i, hit -> hit.copy(album = list, number = i + 1) }
+        app.musicSource = object : MusicSource {
+            override fun search(text: String, kind: SearchKind) = throw AssertionError()
+            override fun follow(link: YouTubeLink) = HitPage(emptyList(), null, listOf(list), OpenAlbum(list, tracks))
+            override fun tracks(album: Album) = tracks
+            override fun audioUrl(hit: Hit) = throw AssertionError()
+        }
+        tab("YouTube")
+        compose.onNode(hasSetTextAction()).performTextReplacement("https://www.youtube.com/playlist?list=PL0123456789")
+        tap("Suchen")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("PLAYLIST LADEN — ${hits.size} TITEL")).fetchSemanticsNodes().isNotEmpty() }
+        picture("27-playlist-link")
+        tap("Zurück zur Übersicht")
+        compose.onNodeWithText("ZUM ÜBEN").assertIsDisplayed()
+        compose.onNodeWithText("Playlist").assertIsDisplayed()
+        compose.onNodeWithText("ZUM ÜBEN").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("PLAYLIST LADEN — ${hits.size} TITEL")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun `YouTube suchen Ordner wählen und herunterladen`() {

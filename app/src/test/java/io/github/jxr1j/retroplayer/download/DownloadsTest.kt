@@ -208,6 +208,44 @@ class DownloadsTest {
         assertEquals(listOf("blur SONGS", "leer VIDEOS", "kaputt VIDEOS"), asked)
     }
 
+    @Test fun `ein Link führt direkt zur Playlist oder zum Video`() = runTest {
+        val list = Album("l", "Zum Üben", "", playlist = true)
+        var answer = HitPage(emptyList(), null, listOf(list), OpenAlbum(list, tracks))
+        val asked = mutableListOf<YouTubeLink>()
+        val pages = object : MusicSource {
+            override fun search(text: String, kind: SearchKind) = throw AssertionError("Links werden nicht gesucht")
+            override fun follow(link: YouTubeLink): HitPage {
+                asked += link
+                if (link.list == "WL") throw LinkException("Privat")
+                return answer
+            }
+            override fun tracks(album: Album) = throw AssertionError("Die Titel sind schon da")
+            override fun audioUrl(hit: Hit) = throw AssertionError()
+        }
+        val search = YouTubeSearch(this, pages, StandardTestDispatcher(testScheduler))
+        search.search("https://www.youtube.com/playlist?list=PL0123456789")
+        advanceUntilIdle()
+        assertEquals(listOf(YouTubeLink(list = "PL0123456789")), asked)
+        assertEquals(OpenAlbum(list, tracks), search.state.value.open)
+        search.close()
+        assertEquals("Zurück steht die Playlist als Treffer da", listOf(list), search.state.value.albums)
+
+        answer = HitPage(emptyList(), null, listOf(list), OpenAlbum(list))
+        search.search("https://www.youtube.com/playlist?list=PL0123456789")
+        advanceUntilIdle()
+        assertTrue("Playlist" in search.state.value.open!!.problem!!)
+
+        answer = HitPage(listOf(first), null, listOf(list))
+        search.search("https://youtu.be/dQw4w9WgXcQ?list=PL0123456789")
+        advanceUntilIdle()
+        assertEquals(null, search.state.value.open)
+        assertEquals(listOf(first) to listOf(list), search.state.value.hits to search.state.value.albums)
+
+        search.search("https://www.youtube.com/playlist?list=WL")
+        advanceUntilIdle()
+        assertEquals("Privat", search.state.value.problem)
+    }
+
     @Test fun `ein Album öffnet seine Titelliste`() = runTest {
         var answer: () -> List<Hit> = { tracks }
         val pages = object : MusicSource {

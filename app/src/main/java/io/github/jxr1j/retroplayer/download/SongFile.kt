@@ -71,7 +71,7 @@ object SongFile {
             start += length
         }
         val handler = box("hdlr", ByteArray(8) + "mdirappl".encodeToByteArray() + ByteArray(9))
-        val album = hit.album?.let { entry("\u00A9alb", it.title) + entry("aART", it.artist) + box("trkn", box("data", int(0) + int(0) + int(hit.number) + int(0))) }
+        val album = hit.album?.let { entry("\u00A9alb", it.title) + (if (it.artist.isEmpty()) ByteArray(0) else entry("aART", it.artist)) + box("trkn", box("data", int(0) + int(0) + int(hit.number) + int(0))) }
         val list = box("ilst", entry("\u00A9nam", hit.title) + entry("\u00A9ART", hit.artist) + (album ?: ByteArray(0)))
         val tags = box("udta", box("meta", ByteArray(4) + handler + list))
         val length = out.length()

@@ -8,6 +8,7 @@ import io.github.jxr1j.retroplayer.download.Http
 import io.github.jxr1j.retroplayer.download.SearchKind
 import io.github.jxr1j.retroplayer.download.SongFile
 import io.github.jxr1j.retroplayer.download.YouTube
+import io.github.jxr1j.retroplayer.download.YouTubeLink
 import io.github.jxr1j.retroplayer.library.TagReader
 import io.github.jxr1j.retroplayer.library.Track
 import java.io.File
@@ -15,6 +16,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 
 /**
  * Fragt das echte YouTube und meldet Schritt für Schritt, was geht. Schlägt absichtlich nie fehl:
@@ -36,6 +39,12 @@ class YouTubeLiveTest {
         val videos = step("Videos suchen") { youTube.search("Kevin MacLeod Monkeys Spinning Monkeys", SearchKind.VIDEOS) }
         val albums = step("Alben suchen") { youTube.search("Kevin MacLeod", SearchKind.ALBUMS) }
         albums?.albums?.firstOrNull()?.let { album -> step("Titelliste") { youTube.tracks(album) } }
+        // Eine Playlist, wie sie jeder anlegen kann, über ihren Link.
+        val address = step("Playlist suchen") {
+            ServiceList.YouTube.getSearchExtractor("Kevin MacLeod", listOf(YoutubeSearchQueryHandlerFactory.PLAYLISTS), "").run { fetchPage(); initialPage.items.first().url }
+        }
+        address?.let(YouTubeLink::find)?.let { link -> step("Link zur Playlist") { youTube.follow(link.copy(video = null)).open!!.run { listOf(album) + tracks } } }
+        songs?.hits?.firstOrNull()?.let { hit -> step("Link zum Video") { youTube.follow(YouTubeLink.find(hit.url)!!) } }
         for (hit in listOfNotNull(songs?.hits?.firstOrNull(), videos?.hits?.firstOrNull())) {
             val url = step("Audiospur") { youTube.audioUrl(hit) } ?: continue
             val raw = File(app.cacheDir, "live-roh")

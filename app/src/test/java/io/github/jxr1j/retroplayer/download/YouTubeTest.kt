@@ -51,6 +51,54 @@ class YouTubeTest {
         assertEquals(listOf("Blur", "Various Artists", "Various Artists"), YouTube.tracksOf(sampler, raw).map { it.artist })
     }
 
+    @Test fun `erkennt Links zu Videos und Playlists`() {
+        val list = "PL0123456789abcdefghijklmnopqrstuv"
+        val video = "dQw4w9WgXcQ"
+        for ((text, link) in listOf(
+            "https://www.youtube.com/playlist?list=$list" to YouTubeLink(list = list),
+            "youtube.com/playlist?list=$list&si=x" to YouTubeLink(list = list),
+            "https://music.youtube.com/playlist?list=OLAK5uy_abc-def" to YouTubeLink(list = "OLAK5uy_abc-def"),
+            "https://music.youtube.com/browse/VL$list" to YouTubeLink(list = list),
+            "https://m.youtube.com/watch?v=$video&t=10s" to YouTubeLink(video),
+            "https://www.youtube.com/watch?app=desktop&v=$video&list=$list&index=2" to YouTubeLink(video, list),
+            "Schau mal: https://youtu.be/$video?si=abc danke" to YouTubeLink(video),
+            "https://youtu.be/$video?list=$list" to YouTubeLink(video, list),
+            "https://www.youtube.com/shorts/$video" to YouTubeLink(video),
+            "HTTPS://WWW.YOUTUBE.COM/live/$video?feature=share" to YouTubeLink(video),
+            "https://www.youtube.com/watch?v=$video&list=RD$video&start_radio=1" to YouTubeLink(video, mix = true),
+            "https://www.youtube.com/playlist?list=WL" to YouTubeLink(list = "WL"),
+            "https://www.youtube.com/@kanal" to YouTubeLink(),
+        )) assertEquals(text, link, YouTubeLink.find(text))
+        for (text in listOf("youtube", "blur song 2", "notyoutube.com/watch?v=$video", "https://example.org/watch?v=$video", "")) assertNull(text, YouTubeLink.find(text))
+    }
+
+    @Test fun `eine Playlist mit einem Interpreten wird zum Album`() {
+        val raw = listOf(
+            YouTube.Entry("1", "Föhnsturm - Seilschaft", "Musikkanal", 187), YouTube.Entry("2", "Biwak - Live", "Föhnsturm - Topic", 0),
+            YouTube.Entry("1", "Föhnsturm - Seilschaft", "Musikkanal", 187), YouTube.Entry("3", "Gipfel", "Föhnsturm", 60), YouTube.Entry("4", "Gast – Abstieg", "Musikkanal", 60),
+        )
+        val album = Album("u", "Nordwand", "Föhnsturm", playlist = true)
+        val open = YouTube.playlistOf("u", "Föhnsturm - Nordwand", raw)
+        assertEquals(album, open.album)
+        assertEquals(
+            listOf(
+                Hit("1", "Seilschaft", "Föhnsturm", "Musikkanal", 187_000, album, 1), Hit("2", "Biwak - Live", "Föhnsturm", "Föhnsturm", 0, album, 2),
+                Hit("3", "Gipfel", "Föhnsturm", "Föhnsturm", 60_000, album, 3), Hit("4", "Abstieg", "Gast", "Musikkanal", 60_000, album, 4),
+            ),
+            open.tracks,
+        )
+        assertEquals("Nordwand", YouTube.playlistOf("u", "Album - Nordwand", raw).album.title)
+    }
+
+    @Test fun `eine gemischte Playlist hat keinen Interpreten`() {
+        val open = YouTube.playlistOf("u", "Zum Üben", listOf(YouTube.Entry("1", "Blur - Song 2", "x", 1), YouTube.Entry("2", "Oasis - Wonderwall", "x", 1)))
+        assertEquals("", open.album.artist)
+        assertEquals("Zum Üben", Downloads.folderName(open.tracks[0]))
+        assertEquals(listOf("01 Blur - Song 2.m4a", "02 Oasis - Wonderwall.m4a"), open.tracks.map(Downloads::fileName))
+        assertEquals(emptyList<Hit>(), YouTube.playlistOf("u", "", emptyList()).tracks)
+        assertEquals("Playlist", YouTube.playlistOf("u", "", emptyList()).album.title)
+    }
+
     private fun stream(id: String, format: MediaFormat, bitrate: Int, type: AudioTrackType? = null, method: DeliveryMethod = DeliveryMethod.PROGRESSIVE_HTTP) =
         AudioStream.Builder().setId(id).setContent("https://example.org/$id", true).setMediaFormat(format).setAverageBitrate(bitrate)
             .setAudioTrackType(type).setDeliveryMethod(method).build()

@@ -42,7 +42,9 @@ class YouTubeSearch(private val scope: CoroutineScope, private val source: Music
         albumJob?.cancel()
         next = null
         mutableState.value = SearchState(wanted, kind, busy = wanted.isNotEmpty())
-        if (wanted.isNotEmpty()) load { source.search(wanted, kind) }
+        if (wanted.isEmpty()) return
+        val link = YouTubeLink.find(wanted)
+        load { if (link == null) source.search(wanted, kind) else source.follow(link) }
     }
 
     /** Hängt die nächsten Treffer an. */
@@ -59,8 +61,7 @@ class YouTubeSearch(private val scope: CoroutineScope, private val source: Music
         mutableState.update { it.copy(open = OpenAlbum(album, busy = true)) }
         albumJob = scope.launch {
             val opened = try {
-                val tracks = withContext(io) { source.tracks(album) }
-                OpenAlbum(album, tracks, problem = if (tracks.isEmpty()) "In diesem Album steht kein Titel, der sich laden lässt." else null)
+                checked(OpenAlbum(album, withContext(io) { source.tracks(album) }))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // Die Bibliothek wirft bei unerwarteten Antworten auch Laufzeitfehler.
@@ -70,6 +71,10 @@ class YouTubeSearch(private val scope: CoroutineScope, private val source: Music
             mutableState.update { it.copy(open = opened) }
         }
     }
+
+    private fun checked(open: OpenAlbum) =
+        if (open.tracks.isNotEmpty()) open
+        else open.copy(problem = "In ${if (open.album.playlist) "dieser Playlist" else "diesem Album"} steht kein Titel, der sich laden lässt.")
 
     fun close() {
         albumJob?.cancel()
@@ -85,7 +90,7 @@ class YouTubeSearch(private val scope: CoroutineScope, private val source: Music
                     val hits = (state.hits + page.hits).distinctBy { it.url }
                     val albums = (state.albums + page.albums).distinctBy { it.url }
                     state.copy(
-                        hits = hits, albums = albums, busy = false, hasMore = page.more != null,
+                        hits = hits, albums = albums, busy = false, hasMore = page.more != null, open = page.open?.let(::checked) ?: state.open,
                         problem = if (hits.isEmpty() && albums.isEmpty()) "Nichts gefunden zu «${state.text}»." else null,
                     )
                 }

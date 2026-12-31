@@ -13,7 +13,7 @@ val appVersion = "0.1.${providers.environmentVariable("BUILD_NUMBER").orNull ?: 
 
 /** Diese Dateien der Android-App gelten unverändert auch hier. */
 val shared = listOf(
-    "download/{Downloads,Http,YouTube,YouTubeSearch}.kt",
+    "download/{Downloads,Http,YouTube,YouTubeLink,YouTubeSearch}.kt",
     "library/{AsfTags,AudioFormats,Library,LibraryIndex,Models,NaturalOrder,Playlists,TrackCollector}.kt",
     "playback/{Design,Equalizer,QueueEntry,QueueShuffleOrder,QueueStore,Settings,SpectrumAnalyzer,SpectrumTap}.kt",
     "ui/{Browser,Controls,Decor,Dialogs,Display,Lists,Look,MainScreen,Panels,PlayerUi,Skin,Symbol,YouTubeTab}.kt",

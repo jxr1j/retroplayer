@@ -19,6 +19,7 @@ import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.playlist.PlaylistExtractor
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchExtractor
 import org.schabi.newpipe.extractor.search.SearchExtractor.NothingFoundException
@@ -40,10 +41,18 @@ data class Hit(
 }
 
 /** Ein Album. Auf Samplern ([various]) hat jeder Titel seinen eigenen Interpreten. */
-data class Album(val url: String, val title: String, val artist: String, val various: Boolean = false)
+data class Album(
+    val url: String, val title: String, val artist: String, val various: Boolean = false,
+    /** Über einen Link geöffnet. Bei gemischten Playlists ist [artist] leer. */
+    val playlist: Boolean = false,
+)
 
 /** Ein Teil der Treffer. [more] holt den nächsten, falls es einen gibt. */
-class HitPage(val hits: List<Hit>, val more: (() -> HitPage)?, val albums: List<Album> = emptyList())
+class HitPage(
+    val hits: List<Hit>, val more: (() -> HitPage)?, val albums: List<Album> = emptyList(),
+    /** Eine Titelliste, die sich gleich öffnen soll. */
+    val open: OpenAlbum? = null,
+)
 
 /** Wonach gesucht wird: Lieder und Alben aus YouTube Music oder alle Videos, etwa für Live-Aufnahmen und Mixe. */
 enum class SearchKind(val filter: String) {
@@ -55,6 +64,9 @@ enum class SearchKind(val filter: String) {
 /** Woher die Musik kommt. Alle Aufrufe gehen ins Netz und dürfen nicht im Haupt-Thread laufen. */
 interface MusicSource {
     fun search(text: String, kind: SearchKind): HitPage
+
+    /** Was hinter einem eingefügten Link steckt. */
+    fun follow(link: YouTubeLink): HitPage = throw UnsupportedOperationException()
 
     /** Alle Titel eines Albums in ihrer Reihenfolge. */
     fun tracks(album: Album): List<Hit>
@@ -91,21 +103,61 @@ class YouTube(private val http: Http) : MusicSource {
         return HitPage(hits, if (Page.isValid(next)) ({ page(extractor, kind, extractor.getPage(next)) }) else null, albums)
     }
 
+    override fun follow(link: YouTubeLink): HitPage {
+        if (link.video == null && link.list == null) {
+            throw LinkException(
+                if (link.mix) "Mixe stellt YouTube laufend neu zusammen, sie lassen sich nicht laden. Nimm den Link zu einem Video oder einer Playlist."
+                else "Dieser Link führt zu keinem Video und keiner Playlist.",
+            )
+        }
+        // Führt ein Link zu beidem, genügt es, wenn eines davon geht.
+        val list = link.list?.let { runCatching { playlist(it) } }
+        val video = link.video?.let { runCatching { video(it) } }
+        val answers = listOfNotNull(list, video)
+        if (answers.none { it.isSuccess }) throw answers.first().exceptionOrNull()!!
+        val open = list?.getOrNull()
+        return HitPage(listOfNotNull(video?.getOrNull()), null, listOfNotNull(open?.album), open.takeIf { link.video == null })
+    }
+
+    private fun video(id: String): Hit {
+        val extractor = service.getStreamExtractor("https://www.youtube.com/watch?v=$id")
+        extractor.fetchPage()
+        if (extractor.streamType !in FINISHED) throw LinkException("Laufende Übertragungen lassen sich nicht laden.")
+        return entryHit(Entry(extractor.url, extractor.name, extractor.uploaderName.orEmpty(), extractor.length))
+    }
+
+    private fun playlist(id: String): OpenAlbum {
+        if (id in PERSONAL) throw LinkException(PRIVATE_LIST)
+        val url = "https://www.youtube.com/playlist?list=$id"
+        val extractor = service.getPlaylistExtractor(url)
+        try {
+            extractor.fetchPage()
+        } catch (_: ContentNotAvailableException) {
+            throw LinkException(PRIVATE_LIST)
+        }
+        return playlistOf(url, extractor.name.orEmpty(), entries(extractor))
+    }
+
     override fun tracks(album: Album): List<Hit> {
+        if (album.playlist) return playlist(album.url.substringAfter("list=")).tracks
         val extractor = service.getPlaylistExtractor(album.url)
         extractor.fetchPage()
+        return tracksOf(album, entries(extractor))
+    }
+
+    private fun entries(extractor: PlaylistExtractor): List<Entry> {
         val entries = ArrayList<Entry>()
         var page = extractor.initialPage
         while (true) {
             page.items.filter(::isFinished).mapTo(entries) { Entry(it.url, it.name, it.uploaderName.orEmpty(), it.duration) }
             val next = page.nextPage
-            if (!Page.isValid(next) || entries.size >= MAX_TRACKS) return tracksOf(album, entries)
+            if (!Page.isValid(next) || entries.size >= MAX_TRACKS) return entries.take(MAX_TRACKS)
             page = extractor.getPage(next)
         }
     }
 
     /** Laufende Übertragungen haben kein Ende und lassen sich nicht speichern. */
-    private fun isFinished(item: StreamInfoItem) = item.streamType == StreamType.VIDEO_STREAM || item.streamType == StreamType.AUDIO_STREAM
+    private fun isFinished(item: StreamInfoItem) = item.streamType in FINISHED
 
     /** Ein Eintrag einer Titelliste, wie YouTube ihn liefert. */
     class Entry(val url: String, val name: String, val channel: String, val seconds: Long)
@@ -119,7 +171,7 @@ class YouTube(private val http: Http) : MusicSource {
     companion object {
         /** Bei Videos steht der Interpret meist im Titel: «Interpret - Titel». */
         fun hitOf(url: String, name: String, channel: String, seconds: Long, kind: SearchKind): Hit {
-            val cleanChannel = channel.removeSuffix(" - Topic").trim()
+            val cleanChannel = channel.removeSuffix(TOPIC).trim()
             val parts = if (kind == SearchKind.VIDEOS) name.split(Regex("\\s+[-–—]\\s+"), limit = 2).map(String::trim) else emptyList()
             val named = parts.size == 2 && parts.all(String::isNotEmpty)
             return Hit(
@@ -129,10 +181,23 @@ class YouTube(private val http: Http) : MusicSource {
         }
 
         fun tracksOf(album: Album, entries: List<Entry>): List<Hit> = entries.distinctBy { it.url }.mapIndexed { place, entry ->
-            val channel = entry.channel.removeSuffix(" - Topic").trim()
+            val channel = entry.channel.removeSuffix(TOPIC).trim()
             // Der Kanal heisst oft anders als der Interpret, etwa «BlurVEVO». Verlass ist auf ihn nur bei Samplern.
             val artist = if (album.various && channel.isNotEmpty() && channel != COLLECTIVE) channel else album.artist
             Hit(entry.url, entry.name.trim().removePrefix("${album.artist} - "), artist, channel, if (entry.seconds > 0) entry.seconds * 1000 else 0, album, place + 1)
+        }
+
+        /** Ein Video ohne Zutun der Suche. Die Kanäle «… - Topic» kommen von YouTube Music, dort steht im Titel nur der Titel. */
+        fun entryHit(entry: Entry): Hit =
+            hitOf(entry.url, entry.name, entry.channel, entry.seconds, if (entry.channel.endsWith(TOPIC)) SearchKind.SONGS else SearchKind.VIDEOS)
+
+        /** Eine Playlist kann jeder anlegen, oft ist es ein Album. Dann gehört sie dem Interpreten, der fast überall vorkommt. */
+        fun playlistOf(url: String, name: String, entries: List<Entry>): OpenAlbum {
+            val hits = entries.distinctBy { it.url }.map(::entryHit)
+            val main = hits.groupingBy { it.artist }.eachCount().entries.find { (artist, count) -> count * 4 >= hits.size * 3 && artist != COLLECTIVE }?.key.orEmpty()
+            val title = name.trim().replace(Regex("^(Album|Single|EP)\\s+[-–—]\\s+"), "").removePrefix("$main - ").ifBlank { "Playlist" }
+            val album = Album(url, title, main, playlist = true)
+            return OpenAlbum(album, hits.mapIndexed { place, hit -> hit.copy(album = album, number = place + 1) })
         }
 
         /** Die beste M4A-Spur, sonst die beste in Opus. Übersetzte Tonspuren zählen nur, wenn es nichts anderes gibt. */
@@ -148,6 +213,15 @@ class YouTube(private val http: Http) : MusicSource {
 
         /** Sammelkanal von YouTube für Titel ohne eigenen Interpreten. */
         private const val COLLECTIVE = "Release"
+
+        /** So endet der Name der Kanäle, die YouTube für Lieder aus YouTube Music anlegt. */
+        private const val TOPIC = " - Topic"
+
+        private val FINISHED = setOf(StreamType.VIDEO_STREAM, StreamType.AUDIO_STREAM)
+
+        /** «Später ansehen» und die Listen der markierten Videos und Lieder. Sie sieht nur, wer angemeldet ist. */
+        private val PERSONAL = setOf("WL", "LL", "LM")
+        private const val PRIVATE_LIST = "Diese Playlist ist privat, oder es gibt sie nicht mehr. Stelle sie bei YouTube auf «Nicht gelistet» oder «Öffentlich»."
 
         /** Mehr hat kein Album. Schützt vor endlosen Listen. */
         private const val MAX_TRACKS = 500
@@ -170,7 +244,7 @@ class YouTube(private val http: Http) : MusicSource {
             is PaidContentException, is YoutubeMusicPremiumContentException -> "Gibt es nur für zahlende Mitglieder."
             is GeographicRestrictionException -> "Ist in deinem Land gesperrt."
             is AccountTerminatedException, is ContentNotAvailableException -> "Ist bei YouTube nicht mehr verfügbar."
-            is SaveException -> error.message.orEmpty()
+            is SaveException, is LinkException -> error.message.orEmpty()
             is RejectedException -> "YouTube hat den Download abgelehnt. Bleibt es dabei, braucht Yuamp ein Update."
             is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> "Keine Verbindung zu YouTube. Bist du online?"
             is IOException -> "Die Verbindung zu YouTube ist abgebrochen. Versuche es noch einmal."

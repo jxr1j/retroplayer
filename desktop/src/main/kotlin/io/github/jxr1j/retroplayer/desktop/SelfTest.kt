@@ -3,6 +3,7 @@ package io.github.jxr1j.retroplayer.desktop
 import io.github.jxr1j.retroplayer.download.Http
 import io.github.jxr1j.retroplayer.download.SearchKind
 import io.github.jxr1j.retroplayer.download.YouTube
+import io.github.jxr1j.retroplayer.download.YouTubeLink
 import io.github.jxr1j.retroplayer.playback.AudioSource
 import java.io.File
 import java.io.IOException
@@ -48,6 +49,11 @@ object SelfTest {
             "$keys Tasten"
         }
         test("YouTube-Suche", network = true) { "${YouTube(Http()).search("beethoven", SearchKind.SONGS).hits.size.also { check(it > 0) }} Treffer" }
+        test("Link zur Playlist", network = true) {
+            val source = YouTube(Http())
+            val link = YouTubeLink.find(source.search("beethoven", SearchKind.ALBUMS).albums.first().url)!!
+            "${source.follow(link).open!!.tracks.size.also { check(it > 0) }} Titel"
+        }
         report.writeText(lines.joinToString("\n") + "\n")
         return failed
     }
